@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Resource Receipt Record — HTML Schema 0.1.0</title>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Resource Receipt Record</h1>
+      <p>HTML-native schema, version 0.1.0</p>
+      <p><strong>Status:</strong> Initial engineering schema. This defines the record contract; it does not claim that the current browser implementation already satisfies it.</p>
+    </header>
+
+    <section id="purpose">
+      <h2>1. Purpose and governing invariants</h2>
+      <p>A receipt records one resource response that the browser actually received. A URL, a rendered page, a reconstruction, or a later server response is not itself proof of an earlier receipt.</p>
+      <ol>
+        <li>One receipt record represents one actual receipt event for one resource response.</li>
+        <li>The record is append-only. Corrections and later observations create linked records; they do not rewrite the original receipt.</li>
+        <li>Original received bytes, receipt facts, rendered snapshots, and derived representations have distinct identities and remain distinguishable.</li>
+        <li>Unknown or unavailable facts are marked unknown. They are never inferred or fabricated.</li>
+        <li>Local identity is independent of remote URL, current presentation, and physical storage location.</li>
+        <li>The record and local index are HTML documents. No JavaScript, JSON sidecar, database, or external schema library is required by this contract.</li>
+        <li>Every digest is calculated over a precisely identified byte sequence. A digest of decoded text or a derivative must not be labelled as the original-body digest.</li>
+      </ol>
+      <p>HTML alone cannot enforce immutability. The implementation must enforce append-only writes and verify the record and payload digests when reading them.</p>
+    </section>
+
+    <section id="identities">
+      <h2>2. Identity model</h2>
+      <dl>
+        <dt>Site identity</dt>
+        <dd>A persistent local identity for the domain's canonical local website. It survives remote URL changes and local storage relocation.</dd>
+        <dt>Resource identity</dt>
+        <dd>A persistent local identity for the logical resource. It is not the remote URL and is not a content hash.</dd>
+        <dt>Receipt identity</dt>
+        <dd>A unique identity for one receipt event. Receiving identical bytes again creates a new receipt identity linked to the same resource identity.</dd>
+        <dt>Representation identity</dt>
+        <dd>A unique identity for a rendered snapshot or other derivative. It never replaces the receipt identity.</dd>
+        <dt>Storage location</dt>
+        <dd>A current local address for the stored HTML or payload chunks. It may change without changing any logical identity.</dd>
+      </dl>
+      <p>Identifiers use a browser-owned namespace. Their allocation algorithm is an implementation detail; it must prevent accidental collisions and must not be sent to remote origins.</p>
+    </section>
+
+    <section id="receipt-fields">
+      <h2>3. Required receipt fields</h2>
+      <p>Every receipt document is an HTML document whose root receipt element has <code>data-record-kind="resource-receipt"</code> and <code>data-schema-version="0.1.0"</code>.</p>
+      <table>
+        <thead>
+          <tr><th scope="col">Field</th><th scope="col">Requirement</th><th scope="col">Meaning</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">record-id</th><td>Required</td><td>Unique identity of this receipt event.</td></tr>
+          <tr><th scope="row">site-id</th><td>Required</td><td>Persistent identity of the canonical local site.</td></tr>
+          <tr><th scope="row">resource-id</th><td>Required</td><td>Persistent identity of the logical resource.</td></tr>
+          <tr><th scope="row">requested-url</th><td>Required</td><td>Exact URL requested for this receipt event.</td></tr>
+          <tr><th scope="row">final-url</th><td>Required</td><td>Final URL whose response body was received; equals requested URL when there was no redirect.</td></tr>
+          <tr><th scope="row">redirect-chain</th><td>Required</td><td>Ordered list of requested URL and each validated redirect destination. Empty redirects are represented by the requested URL alone.</td></tr>
+          <tr><th scope="row">request-method</th><td>Required</td><td>Method actually used for the request.</td></tr>
+          <tr><th scope="row">received-at</th><td>Required</td><td>Timestamp when receipt completion was observed, in ISO 8601 with explicit UTC offset.</td></tr>
+          <tr><th scope="row">response-status</th><td>Required</td><td>HTTP status actually exposed by the receiving interface.</td></tr>
+          <tr><th scope="row">response-headers</th><td>Required</td><td>Ordered header name/value observations, preserving repeated fields where the interface exposes them. Any unavailable or redacted value is explicitly marked.</td></tr>
+          <tr><th scope="row">media-type</th><td>Required</td><td>Observed response media type, or an explicit unknown marker.</td></tr>
+          <tr><th scope="row">body-byte-length</th><td>Required</td><td>Length of the exact body byte sequence represented by the body digest.</td></tr>
+          <tr><th scope="row">body-sha256</th><td>Required</td><td>SHA-256 of that exact body byte sequence.</td></tr>
+          <tr><th scope="row">body-capture-boundary</th><td>Required</td><td>Names the interface boundary at which the bytes were observed, such as browser-response-body. It must not claim wire-level bytes unless those were actually captured.</td></tr>
+          <tr><th scope="row">payload-location</th><td>Required</td><td>Local HTML payload/chunk location, or an explicit not-retained state with reason.</td></tr>
+          <tr><th scope="row">capture-scope</th><td>Required</td><td>What was captured, such as main-document-only. Never imply a complete site capture from one document receipt.</td></tr>
+          <tr><th scope="row">capture-agent</th><td>Required</td><td>Browser implementation name and exact version/build when available.</td></tr>
+          <tr><th scope="row">receipt-state</th><td>Required</td><td>Complete, incomplete, or failed, with the reason and any missing facts.</td></tr>
+        </tbody>
+      </table>
+      <p>When the receiving interface does not expose a fact, retain the field and mark it <code>data-state="unknown"</code>. Do not substitute a guessed value.</p>
+    </section>
+
+    <section id="html-contract">
+      <h2>4. HTML representation contract</h2>
+      <p>Field names are stable ASCII identifiers in <code>data-field</code> attributes. Values are represented by ordinary HTML elements and text. Ordered collections use ordered lists. Timestamps use <code>time datetime</code>. URLs use anchors whose visible text is the exact URL. The canonical record contains no executable code.</p>
+      <p>Example structure:</p>
+      <pre><code>&lt;article data-record-kind="resource-receipt"
+         data-schema-version="0.1.0"
+         data-record-id="urn:local:receipt:UNIQUE-ID"
+         data-immutable="true"&gt;
+  &lt;dl&gt;
+    &lt;dt&gt;Site identity&lt;/dt&gt;
+    &lt;dd data-field="site-id"&gt;urn:local:site:SITE-ID&lt;/dd&gt;
+
+    &lt;dt&gt;Resource identity&lt;/dt&gt;
+    &lt;dd data-field="resource-id"&gt;urn:local:resource:RESOURCE-ID&lt;/dd&gt;
+
+    &lt;dt&gt;Requested URL&lt;/dt&gt;
+    &lt;dd data-field="requested-url"&gt;
+      &lt;a href="https://example.invalid/"&gt;https://example.invalid/&lt;/a&gt;
+    &lt;/dd&gt;
+
+    &lt;dt&gt;Received at&lt;/dt&gt;
+    &lt;dd data-field="received-at"&gt;
+      &lt;time datetime="2026-12-07T18:00:00Z"&gt;2026-12-07T18:00:00Z&lt;/time&gt;
+    &lt;/dd&gt;
+
+    &lt;dt&gt;Body SHA-256&lt;/dt&gt;
+    &lt;dd data-field="body-sha256"&gt;64-CHARACTER-HEX-DIGEST&lt;/dd&gt;
+  &lt;/dl&gt;
+&lt;/article&gt;</code></pre>
+      <p>The example values are placeholders, not a fabricated receipt. A stored record must contain observed values or explicit unknown states.</p>
+    </section>
+
+    <section id="payload">
+      <h2>5. Original payload storage in HTML</h2>
+      <p>Original body bytes are not replaced by decoded text, sanitized HTML, or a rendered DOM. To keep the local storage representation HTML-native, payload bytes may be represented as ordered Base64 chunks in separate HTML payload documents. The browser reconstructs the original byte sequence by decoding and concatenating chunks in index order, then verifies byte length and SHA-256.</p>
+      <p>Each chunk document uses an article with <code>data-record-kind="payload-chunk"</code>, a payload identity, a zero-based or one-based explicit chunk index (one convention per implementation), the encoding name <code>base64</code>, and a <code>pre</code> element containing only the encoded chunk text. Chunk boundaries are storage boundaries, not resource boundaries.</p>
+      <p>A receipt points to the ordered chunk documents. If payload bytes are not retained, the receipt says so and records the reason. A successful digest check does not by itself prove that payload bytes remain available.</p>
+    </section>
+
+    <section id="derivatives">
+      <h2>6. Separate records for snapshots and derivatives</h2>
+      <p>A rendered snapshot or transformed representation is a separate HTML record with its own identity, creation time, media type, byte length, and digest. It links to the source receipt identity or identities and records the transformation name, implementation version, and parameters that are actually known.</p>
+      <ul>
+        <li><strong>Original receipt:</strong> what was actually received at the stated capture boundary.</li>
+        <li><strong>Rendered snapshot:</strong> a browser-produced view or DOM state; never described as the original response body.</li>
+        <li><strong>Derived representation:</strong> sanitized, rewritten, reconstructed, or otherwise transformed content.</li>
+        <li><strong>Correction/observation:</strong> an appended record that references the earlier record and explains the correction without altering the earlier receipt.</li>
+      </ul>
+    </section>
+
+    <section id="links-and-history">
+      <h2>7. Relationships and history</h2>
+      <p>Records may link to a referring page/resource, prior receipt events, related media, and derived representations. Preserve the referring link's original text and context when captured. Missing local dependencies are reported as unavailable; they are not silently replaced by live pages or guessed historical versions.</p>
+      <p>Each domain has one canonical local HTML website entry point that connects its site identity, resources, receipts, representations, indexes, and history. Navigation and retrieval operate on local identities and retained local records without requiring the origin server to reproduce an already retained resource.</p>
+    </section>
+
+    <section id="integrity">
+      <h2>8. Integrity and validation</h2>
+      <ol>
+        <li>Validate the document's HTML structure and required field cardinality.</li>
+        <li>Verify that each record ID is unique and that referenced site/resource identities exist.</li>
+        <li>Reconstruct retained payload chunks in declared order.</li>
+        <li>Verify reconstructed byte length and SHA-256 against the receipt.</li>
+        <li>Verify that rendered and derived records have their own identities and digests and point back to source receipts.</li>
+        <li>Reject silent mutation: a changed receipt is a new record, not an overwrite.</li>
+        <li>Verify that no executable JavaScript, event-handler attributes, or script-based storage logic is present in canonical records or indexes.</li>
+      </ol>
+      <p>Validation is performed by browser-owned code. This schema does not require a third-party parser, sanitizer, database, or external service.</p>
+    </section>
+
+    <section id="out-of-scope">
+      <h2>9. Explicit limits of version 0.1.0</h2>
+      <ul>
+        <li>This is a record schema, not a complete HTTP protocol implementation or full-site archival guarantee.</li>
+        <li>It does not decide a universal retention policy for every media type.</li>
+        <li>It does not claim that HTML itself provides cryptographic immutability or access control.</li>
+        <li>It does not claim that one main-document capture includes subresources, authenticated state, or dynamically generated server content.</li>
+        <li>It does not import or depend on Wayback or other third-party historical archives.</li>
+        <li>It does not execute, translate, or reproduce JavaScript behavior.</li>
+      </ul>
+    </section>
+
+    <footer>
+      <p>Schema version: 0.1.0. Format: HTML. Executable JavaScript: prohibited. External schema/runtime dependencies: none required.</p>
+    </footer>
+  </main>
+</body>
+</html>
