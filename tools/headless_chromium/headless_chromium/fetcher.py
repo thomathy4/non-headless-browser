@@ -272,6 +272,18 @@ async def fetch_static(
                             return
                         raise ValueError("Subresource not captured by the main-document-only prototype")
 
+                    # Deterministic fixture responses are used only by tests.
+                    # They bypass network I/O while still exercising Chromium's
+                    # navigation and the same route policy for all other requests.
+                    fixture = (_test_responses or {}).get(request_url)
+                    if fixture is not None:
+                        await route.fulfill(
+                            status=fixture["status"],
+                            headers=fixture.get("headers", {}),
+                            body=fixture.get("body", ""),
+                        )
+                        return
+
                     # Playwright's ordinary page-route handler sees only the first
                     # request in a redirect chain. Fetch each response without
                     # automatic redirects, validate Location, then request the
