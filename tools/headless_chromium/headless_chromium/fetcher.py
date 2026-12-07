@@ -11,7 +11,7 @@ import socket
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import urljoin, urlsplit, urlunsplit
 
 import bleach
 from bs4 import BeautifulSoup
@@ -250,7 +250,11 @@ async def fetch_static(
             )
             page = await context.new_page()
 
+            validated_final_url = url
+            redirects = [url]
+
             async def guard(route):
+                nonlocal validated_final_url, redirects
                 request = route.request
                 request_url = request.url
                 try:
@@ -267,22 +271,52 @@ async def fetch_static(
                             await route.abort("blockedbyclient")
                             return
                         raise ValueError("Subresource not captured by the main-document-only prototype")
-                    redirects_seen = 0
-                    previous = request.redirected_from
-                    while previous is not None:
-                        redirects_seen += 1
-                        previous = previous.redirected_from
-                    if redirects_seen > 5:
+
+                    # Playwright's ordinary page-route handler sees only the first
+                    # request in a redirect chain. Fetch each response without
+                    # automatic redirects, validate Location, then request the
+                    # next hop ourselves. This prevents the destination from
+                    # receiving a request before policy validation.
+                    current_url = request_url
+                    chain = [current_url]
+                    current_response = await route.fetch(max_redirects=0)
+                    redirect_statuses = {301, 302, 303, 307, 308}
+                    for redirect_count in range(5):
+                        location = current_response.headers.get("location")
+                        if current_response.status not in redirect_statuses or not location:
+                            break
+                        target_url = urljoin(current_url, location)
+                        validate_target(
+                            target_url,
+                            expected_origin,
+                            private_test_hosts=private_test_hosts,
+                        )
+                        current_url = target_url
+                        chain.append(current_url)
+                        current_response = await route.fetch(
+                            url=current_url,
+                            max_redirects=0,
+                        )
+                    else:
                         raise ValueError("Redirect limit exceeded")
+
+                    if (
+                        current_response.status in redirect_statuses
+                        and current_response.headers.get("location")
+                    ):
+                        raise ValueError("Redirect limit exceeded")
+
+                    validated_final_url = current_url
+                    redirects = chain
+                    await route.fulfill(response=current_response)
+                    return
                 except ValueError as exc:
                     blocked.append({"url": request_url, "reason": str(exc)})
                     await route.abort("blockedbyclient")
-                else:
-                    fixture = (_test_responses or {}).get(request_url)
-                    if fixture is not None:
-                        await route.fulfill(**fixture)
-                    else:
-                        await route.continue_()
+                except Exception:
+                    # Preserve network/TLS failures as failures; do not turn them
+                    # into a successful or incomplete receipt.
+                    raise
 
             await page.route("**/*", guard)
             try:
@@ -301,15 +335,9 @@ async def fetch_static(
                 pass
             if response is None:
                 raise FetchBlockedError("Chromium returned no main-document response")
-            final_url = response.url
+            final_url = validated_final_url
             if _origin(final_url) != expected_origin:
                 raise FetchBlockedError("Final URL escaped the requested origin")
-            chain = []
-            request = response.request
-            while request is not None:
-                chain.append(request.url)
-                request = request.redirected_from
-            redirects = list(reversed(chain))
             body = await response.body()
             content_type = response.headers.get("content-type", "")
             if "text/html" not in content_type.lower():
