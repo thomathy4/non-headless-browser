@@ -60,11 +60,28 @@ def test_unsupported_schemes_and_url_credentials_are_rejected():
 
 
 def test_redirect_to_different_host_is_blocked():
+    requests_seen = []
+
     class RedirectHandler(BaseHTTPRequestHandler):
         def do_GET(self):
-            self.send_response(302)
-            self.send_header("Location", f"http://localhost:{self.server.server_port}/landing")
-            self.end_headers()
+            requests_seen.append(self.path)
+            if self.path == "/redirect":
+                self.send_response(302)
+                self.send_header(
+                    "Location",
+                    f"http://localhost:{self.server.server_port}/landing",
+                )
+                self.end_headers()
+                return
+
+            if self.path == "/landing":
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.end_headers()
+                self.wfile.write(b"<title>must not be received</title>")
+                return
+
+            self.send_error(404)
 
         def log_message(self, *_args):
             pass
@@ -79,12 +96,15 @@ def test_redirect_to_different_host_is_blocked():
                 url,
                 private_test_hosts=frozenset({"127.0.0.1"}),
             ))
+
+        # The redirect target must be rejected by the route policy before the
+        # local server receives it. Returning 200 from /landing makes a missed
+        # interception observable instead of creating an endless redirect loop.
+        assert requests_seen == ["/redirect"]
     finally:
         server.shutdown()
         server.server_close()
         thread.join(timeout=2)
-
-
 def test_cross_origin_subresource_is_blocked_and_javascript_stays_off():
     url = "http://127.0.0.1:8000/cross"
     fixtures = {
