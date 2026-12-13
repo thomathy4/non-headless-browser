@@ -53,7 +53,7 @@ class GoogleSearchWorkflowTest {
         assertEquals("Result title", outcome.results.single().title)
         assertTrue(derived.selectFirst("meta[name=source-receipt-id]")!!.attr("content") == receipt.receiptId)
         assertEquals("google-search-adapter/1", derived.selectFirst("meta[name=translator-id]")!!.attr("content"))
-        assertTrue(derived.select("a[href=https://result.example/page]").isNotEmpty())
+        assertTrue(derived.select("a").any { it.attr("href") == "https://result.example/page" })
         assertTrue(derived.select("script, [onload], [onclick], [onerror]").isEmpty())
         assertFalse(derived.html().contains("document.body.innerHTML"))
     }
