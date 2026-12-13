@@ -72,10 +72,6 @@ class PayloadStoreTests(unittest.TestCase):
         with self.assertRaises(PayloadStoreError):
             read_payload(self.root, "../not-a-payload")
 
-
-if __name__ == "__main__":
-    unittest.main()
-
     def test_active_markup_in_chunk_is_rejected(self):
         reference = self.round_trip(b"Z" * 10)
         chunk = self.root / reference.payload_id / "chunks" / "00000000.html"
@@ -84,3 +80,7 @@ if __name__ == "__main__":
         chunk.write_text(source, encoding="utf-8")
         with self.assertRaises(PayloadStoreError):
             read_payload(self.root, reference.payload_id)
+
+
+if __name__ == "__main__":
+    unittest.main()
