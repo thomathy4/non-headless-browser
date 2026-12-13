@@ -22,4 +22,5 @@ def test_example_com_static_retrieval_and_provenance():
     assert "Example Domain" in result.raw_html
     assert "Example Domain" in result.sanitized_html
     assert "<script" not in result.sanitized_html.lower()
+    assert "<pre>" in result.sanitized_html
     assert result.complete is True
