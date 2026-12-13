@@ -57,6 +57,7 @@ class LocalRetrievalTests(unittest.TestCase):
         retrieved = retrieve_resource(self.root, self.resource_id)
         self.assertEqual(retrieved.body, body)
         self.assertEqual(retrieved.receipt_id, receipt.receipt_id)
+        self.assertEqual(retrieved.locator_id, self.locator_id)
         self.assertEqual(retrieved.body_sha256, hashlib.sha256(body).hexdigest())
 
     def test_latest_receipt_uses_actual_timezone_order(self):
