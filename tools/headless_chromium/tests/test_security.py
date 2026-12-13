@@ -145,16 +145,18 @@ def test_text_only_derivative_omits_active_markup_and_hashes_are_stable():
     import hashlib
 
     raw = '<h1>safe</h1><script>alert(1)</script><form action="https://evil.example"><input></form><a href="javascript:alert(1)" onclick="alert(2)">bad</a>'
-    raw_hash = hashlib.sha256(raw.encode()).hexdigest()
-    sanitized, fragment_hash, document_hash, omissions = sanitize_html(raw, raw_hash, "https://example.com/")
-    assert "<script" not in sanitized.lower()
-    assert "<form" not in sanitized.lower()
-    assert "<form" not in sanitized.lower()
-    assert "javascript:" not in sanitized.lower()
-    assert "onclick=" not in sanitized.lower()
-    assert "alert(1)" not in sanitized
-    assert "safe" in sanitized
-    assert "Omitted content and behavior" in sanitized
+    body_hash = hashlib.sha256(raw.encode()).hexdigest()
+    static_text, fragment_hash, document_hash, omissions = make_static_text_representation(
+        raw, body_hash, "https://example.com/"
+    )
+    assert "<script" not in static_text.lower()
+    assert "<form" not in static_text.lower()
+    assert "javascript:" not in static_text.lower()
+    assert "onclick=" not in static_text.lower()
+    assert "alert(1)" not in static_text
+    assert "alert(2)" not in static_text
+    assert "safe" in static_text
+    assert "Omitted content and behavior" in static_text
     assert any(item["feature"] == "script" for item in omissions)
     assert any(item["feature"] == "event_handler" for item in omissions)
-    assert len(core_hash) == len(final_hash) == 64
+    assert len(fragment_hash) == len(document_hash) == 64
