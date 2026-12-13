@@ -71,7 +71,7 @@ internal class GoogleSearchAdapter {
             } else {
                 val list = appendElement("ol")
                 results.forEach { result ->
-                    val destination = normalizeHttpDestination(result.destination) ?: continue
+                    val destination = normalizeHttpDestination(result.destination) ?: return@forEach
                     val item = list.appendElement("li")
                     item.appendElement("h2").appendElement("a")
                         .attr("href", destination).text(result.title)
