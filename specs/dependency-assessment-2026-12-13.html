@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dependency assessment — headless capture prototype — 2026-12-13</title>
+</head>
+<body>
+<main>
+<h1>Dependency assessment — headless capture prototype</h1>
+<p>Assessment date: 2026-12-13. Scope: <code>tools/headless_chromium/</code> and the independent HTML payload store.</p>
+
+<h2>Decisions</h2>
+<table>
+<thead><tr><th scope="col">Component</th><th scope="col">Decision</th><th scope="col">Reason and scope</th></tr></thead>
+<tbody>
+<tr>
+<th scope="row">Bleach 6.2.0</th>
+<td>Removed</td>
+<td>Upstream announced on 2026-06-05 that Bleach is no longer maintained and will receive no further releases, including security fixes. The repository was archived on 2026-06-10. It is not suitable as a new security boundary.</td>
+</tr>
+<tr>
+<th scope="row">Beautiful Soup 4.14.3</th>
+<td>Removed from this prototype</td>
+<td>It was used only to parse HTML before sanitization. The new text-only derivative uses Python's standard-library <code>html.parser.HTMLParser</code> and emits escaped text, not a reconstructed DOM. This avoids adding a parser dependency for the limited output required here. The standard-library parser is not claimed to be a browser-equivalent HTML5 parser.</td>
+</tr>
+<tr>
+<th scope="row">Playwright Python 1.66.0</th>
+<td>Retained, pinned, isolated</td>
+<td>Required by the headless Chromium security-validation prototype for controlled navigation, route interception, and access to the response-body byte buffer. The Python context sets <code>java_script_enabled=False</code>. This disables page JavaScript execution; it does not remove Chromium's JavaScript engine or Playwright's internal Node.js driver. Playwright is not a dependency of the HTML payload store or Android browser application.</td>
+</tr>
+<tr>
+<th scope="row">pytest 9.2.0</th>
+<td>Retained, pinned, test-only</td>
+<td>Used only to run the headless security tests and payload-store conformance tests. It is not imported by the capture runtime or payload store.</td>
+</tr>
+<tr>
+<th scope="row">setuptools build backend</th>
+<td>Removed from the CI install path</td>
+<td>The prototype is run from its source directory and its direct dependencies are installed from a pinned requirements file. This avoids installing an unnecessary package build backend. CVE-2026-145817 reported a setuptools exclusion-pattern bypass affecting versions through 84.2.1; no fixed version was listed in the assessment sources on this date.</td>
+</tr>
+<tr>
+<th scope="row">Python standard library</th>
+<td>Used for payload store</td>
+<td>Payload encoding, HTML writing/parsing, local file operations, SHA-256, identifier generation, and byte verification use standard-library modules only.</td>
+</tr>
+</tbody>
+</table>
+
+<h2>Security and fidelity boundaries</h2>
+<ul>
+<li>Playwright's response-body API returns a byte buffer. The receipt must label the capture boundary as <code>playwright-response-body</code>; it must not claim packet-level or wire-level bytes.</li>
+<li>Playwright's header-array API preserves repeated entries where the browser network stack exposes them, but the network stack may combine fields. Header fidelity must be reported honestly.</li>
+<li>Page JavaScript remains disabled in the headless context. The static derivative omits script/style/form/media content and emits text only. The exact response-body buffer is retained separately as Base64 in HTML chunk documents; it is not decoded and rewritten as the original.</li>
+<li>The Playwright/Chromium component remains an experimental retrieval harness. DNS validation-to-connection races still require network-layer egress restrictions and DNS pinning before production use.</li>
+<li>The dependency pins cover the direct dependencies. The exact resolved transitive package versions and Chromium browser build must be recorded from the successful CI run before declaring the complete toolchain fully locked.</li>
+</ul>
+
+<h2>Source references</h2>
+<ul>
+<li><a href="https://bleach.readthedocs.io/en/stable/">Bleach documentation — unmaintained notice, 2026-06-05</a></li>
+<li><a href="https://github.com/mozilla/bleach">Mozilla Bleach repository — archived 2026-06-10</a></li>
+<li><a href="https://www.crummy.com/software/BeautifulSoup/bs4/doc/">Beautiful Soup documentation — parser options, including Python's built-in html.parser</a></li>
+<li><a href="https://pypi.org/project/playwright/">Playwright on PyPI — version 1.66.0, released 2026-12-10, with provenance metadata</a></li>
+<li><a href="https://playwright.dev/python/docs/api/class-browser">Playwright Browser API — java_script_enabled context option</a></li>
+<li><a href="https://playwright.dev/python/docs/api/class-response">Playwright Response API — body bytes and headers_array fidelity notes</a></li>
+<li><a href="https://github.com/microsoft/playwright-python/security">Playwright Python security advisories</a></li>
+<li><a href="https://pytest.org/en/stable/announce/index.html">pytest release announcements — version 9.2.0</a></li>
+<li><a href="https://nvd.nist.gov/vuln/detail/CVE-2026-145817">NVD — CVE-2026-145817, setuptools exclusion-pattern bypass</a></li>
+</ul>
+
+<footer><p>This assessment is a dated engineering record, not a claim that any dependency is absolutely safe. Reassess before each material version change.</p></footer>
+</main>
+</body>
+</html>
