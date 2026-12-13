@@ -132,3 +132,143 @@ def write_representation(
         document_sha256=document_digest,
         byte_length=len(document_bytes),
     )
+
+
+class _RepresentationRecordParser(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.root: dict[str, str] | None = None
+        self.fields: dict[str, list[str]] = {}
+        self.links: dict[str, str] = {}
+        self._field: str | None = None
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        values = dict(attrs)
+        if tag == "article" and values.get("data-record-kind") == "representation-record":
+            self.root = {key: value for key, value in values.items() if value is not None}
+        if tag == "p" and values.get("data-field"):
+            self._field = values["data-field"]
+            self.fields.setdefault(self._field, [])
+        if tag == "a" and self._field == "representation-location" and values.get("href"):
+            self.links[self._field] = values["href"]
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "p":
+            self._field = None
+
+    def handle_data(self, data: str) -> None:
+        if self._field is not None:
+            self.fields[self._field].append(data)
+
+
+class _RepresentationDocumentParser(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.root: dict[str, str] | None = None
+        self.meta: dict[str, str] = {}
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        values = {key: value for key, value in attrs if value is not None}
+        if tag == "html":
+            self.root = values
+        elif tag == "meta" and values.get("name", "").startswith("browser:"):
+            self.meta[values["name"]] = values.get("content", "")
+
+
+@dataclass(frozen=True)
+class RepresentationRecord:
+    representation_id: str
+    source_receipt_id: str
+    fields: dict[str, str]
+    document_path: str
+
+
+def read_representation(root: str | Path, representation_id: str) -> RepresentationRecord:
+    if not _REPRESENTATION_ID_RE.fullmatch(representation_id):
+        raise PayloadStoreError("Invalid representation identity")
+    directory = Path(root) / "representations" / representation_id
+    record_path = directory / "record.html"
+    document_path = directory / "document.html"
+    record_source = record_path.read_text(encoding="utf-8")
+    document = document_path.read_text(encoding="utf-8")
+    _assert_inert_html(record_source)
+    _assert_inert_html(document)
+
+    parser = _RepresentationRecordParser()
+    parser.feed(record_source)
+    parser.close()
+    if parser.root is None:
+        raise PayloadStoreError("Representation record root is missing")
+    if parser.root.get("data-schema-version") != SCHEMA_VERSION:
+        raise PayloadStoreError("Representation record schema version mismatch")
+    if parser.root.get("data-representation-id") != representation_id:
+        raise PayloadStoreError("Representation record identity mismatch")
+
+    required = {
+        "representation-id", "source-receipt-id", "representation-kind",
+        "derivation-method", "derived-at", "source-body-sha256",
+        "representation-content-sha256", "representation-document-sha256",
+        "representation-byte-length", "representation-location",
+    }
+    fields = {}
+    for name in required:
+        values = parser.fields.get(name, [])
+        if len(values) != 1:
+            raise PayloadStoreError(f"Representation field {name!r} must occur exactly once")
+        fields[name] = values[0].strip()
+    if fields["representation-id"] != representation_id:
+        raise PayloadStoreError("Representation record field identity mismatch")
+    if parser.links.get("representation-location") != "document.html":
+        raise PayloadStoreError("Representation document link is invalid")
+
+    try:
+        derived_at = datetime.fromisoformat(fields["derived-at"].replace("Z", "+00:00"))
+        byte_length = int(fields["representation-byte-length"])
+    except ValueError as exc:
+        raise PayloadStoreError("Invalid representation timestamp or byte length") from exc
+    if derived_at.tzinfo is None or byte_length < 0:
+        raise PayloadStoreError("Representation timestamp must be zoned and byte length nonnegative")
+
+    document_bytes = document.encode("utf-8")
+    digest = hashlib.sha256(document_bytes).hexdigest()
+    if len(document_bytes) != byte_length or digest != fields["representation-document-sha256"]:
+        raise PayloadStoreError("Representation document length or digest mismatch")
+
+    document_parser = _RepresentationDocumentParser()
+    document_parser.feed(document)
+    document_parser.close()
+    if document_parser.root is None:
+        raise PayloadStoreError("Representation document root is missing")
+    if document_parser.root.get("data-record-kind") != "derived-representation":
+        raise PayloadStoreError("Representation document kind mismatch")
+    if document_parser.root.get("data-schema-version") != SCHEMA_VERSION:
+        raise PayloadStoreError("Representation document schema version mismatch")
+    if document_parser.root.get("data-representation-id") != representation_id:
+        raise PayloadStoreError("Representation document identity mismatch")
+    if document_parser.root.get("data-source-receipt-id") != fields["source-receipt-id"]:
+        raise PayloadStoreError("Representation source receipt mismatch")
+    expected_meta = {
+        "browser:representation-id": representation_id,
+        "browser:source-receipt-id": fields["source-receipt-id"],
+        "browser:source-body-sha256": fields["source-body-sha256"],
+        "browser:representation-content-sha256": fields["representation-content-sha256"],
+        "browser:derived-at": fields["derived-at"],
+        "browser:derivation-method": fields["derivation-method"],
+        "browser:representation-kind": fields["representation-kind"],
+    }
+    for name, value in expected_meta.items():
+        if document_parser.meta.get(name) != value:
+            raise PayloadStoreError(f"Representation metadata mismatch: {name}")
+
+    source_receipt = read_receipt(root, fields["source-receipt-id"], verify_payload=True)
+    if source_receipt.fields["body-sha256"] != fields["source-body-sha256"]:
+        raise PayloadStoreError("Representation source digest does not match receipt")
+    if representation_id not in source_receipt.lists.get("derived-representation-ids", []):
+        raise PayloadStoreError("Source receipt does not link this representation")
+
+    return RepresentationRecord(
+        representation_id=representation_id,
+        source_receipt_id=fields["source-receipt-id"],
+        fields=fields,
+        document_path=str(document_path),
+    )
