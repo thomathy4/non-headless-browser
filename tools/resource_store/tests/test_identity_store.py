@@ -68,15 +68,17 @@ class IdentityRegistryTests(unittest.TestCase):
         first = self.registry.resource_id_for_url("https://example.com/old")
         second = self.registry.resource_id_for_url("https://example.com/new")
         self.assertNotEqual(first, second)
+        alias_url = "https://example.com/alias"
         self.registry.associate_locator(
-            "https://example.com/new",
+            alias_url,
             first,
             relationship="alias",
             evidence="User-confirmed URL change.",
         )
+        self.assertEqual(self.registry.resource_id_for_url(alias_url), first)
         with self.assertRaises(PayloadStoreError):
             self.registry.associate_locator(
-                "https://example.com/new",
+                alias_url,
                 second,
                 relationship="alias",
                 evidence="Conflicting association must not replace the first.",
