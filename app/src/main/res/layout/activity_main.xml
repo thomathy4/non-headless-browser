@@ -20,9 +20,6 @@
             android:id="@+id/switchDomainLock" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:checked="true" android:text="Domain Lock" android:textSize="13sp" />
         <View android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
-        <Button android:id="@+id/btnCapture" style="?attr/materialButtonOutlinedStyle"
-            android:layout_width="wrap_content" android:layout_height="38dp"
-            android:text="Snapshot HTML" android:textSize="12sp" />
         <Button android:id="@+id/btnLocalWeb" style="?attr/materialButtonOutlinedStyle"
             android:layout_width="wrap_content" android:layout_height="38dp"
             android:layout_marginStart="4dp" android:text="Local Web" android:textSize="12sp" />
@@ -34,9 +31,6 @@
             android:id="@+id/switchDesktopUa" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:checked="false" android:text="Desktop UA" android:textSize="13sp" />
         <View android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
-        <com.google.android.material.switchmaterial.SwitchMaterial
-            android:id="@+id/switchJs" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:checked="false" android:text="JavaScript" android:textSize="13sp" />
     </LinearLayout>
     <TextView android:id="@+id/tvStatus" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:ellipsize="end" android:maxLines="2" android:paddingHorizontal="10dp"
