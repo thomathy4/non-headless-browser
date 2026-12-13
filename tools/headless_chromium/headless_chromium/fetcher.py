@@ -381,9 +381,9 @@ async def fetch_static(
             content_type = response.headers.get("content-type", "")
             if "text/html" not in content_type.lower():
                 raise FetchBlockedError(f"Expected text/html, received {content_type!r}")
-            raw_hash = hashlib.sha256(body).hexdigest()
+            body_hash = hashlib.sha256(body).hexdigest()
             decoded_source_html = body.decode("utf-8", errors="replace")
-            static_text, fragment_hash, document_hash, omissions = make_static_text_representation(decoded_source_html, raw_hash, final_url)
+            static_text, fragment_hash, document_hash, omissions = make_static_text_representation(decoded_source_html, body_hash, final_url)
             status = response.status
             return FetchResult(
                 requested_url=url,
@@ -403,7 +403,7 @@ async def fetch_static(
                 javascript_enabled=False,
                 rendered_title=await page.title(),
                 decoded_source_html=decoded_source_html,
-                static_text_html=sanitized,
+                static_text_html=static_text,
                 raw_body=body,
             )
         finally:
