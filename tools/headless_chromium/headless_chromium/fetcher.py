@@ -25,6 +25,11 @@ from playwright.async_api import async_playwright
 class FetchBlockedError(RuntimeError):
     """A navigation or resource was denied by the retrieval policy."""
 
+    def __init__(self, message: str, response_events=None, blocked_resources=None):
+        super().__init__(message)
+        self.response_events = list(response_events or [])
+        self.blocked_resources = list(blocked_resources or [])
+
 
 @dataclass
 class FetchResult:
@@ -40,6 +45,7 @@ class FetchResult:
     capture_agent: str
     received_at: str
     redirect_chain: list[str]
+    redirect_responses: list[dict[str, object]]
     blocked_resources: list[dict[str, str]]
     omissions: list[dict[str, str | None]]
     capture_scope: str
@@ -61,8 +67,10 @@ class FetchResult:
         result["http_success"] = 200 <= self.status < 300
         result["request_header_count"] = len(self.request_headers)
         result["response_header_count"] = len(self.response_headers)
+        result["redirect_response_count"] = len(self.redirect_responses)
         result.pop("request_headers")
         result.pop("response_headers")
+        result.pop("redirect_responses")
         result.pop("decoded_source_html")
         result.pop("static_text_html")
         result.pop("raw_body")
@@ -277,6 +285,7 @@ async def fetch_static(
     validate_target(url, expected_origin, private_test_hosts=private_test_hosts)
     blocked: list[dict[str, str]] = []
     redirects: list[str] = []
+    redirect_responses: list[dict[str, object]] = []
 
     async with async_playwright() as playwright:
         browser = await playwright.chromium.launch(
@@ -346,6 +355,38 @@ async def fetch_static(
                         location = current_response.headers.get("location")
                         if current_response.status not in redirect_statuses or not location:
                             break
+                        redirect_body = await current_response.body()
+                        redirect_headers = current_response.headers_array
+                        redirect_media_values = [
+                            item["value"] for item in redirect_headers
+                            if item["name"].lower() == "content-type"
+                        ]
+                        redirect_encoding_values = [
+                            item["value"] for item in redirect_headers
+                            if item["name"].lower() == "content-encoding"
+                        ]
+                        redirect_responses.append({
+                            "url": current_url,
+                            "status": current_response.status,
+                            "headers": redirect_headers,
+                            "body": redirect_body,
+                            "request_method": request.method,
+                            "request_headers": await request.headers_array() if redirect_count == 0 else None,
+                            "received_at": datetime.now(timezone.utc).isoformat(),
+                            "redirect_chain": list(chain),
+                            "body_capture_boundary": "playwright-api-response-body",
+                            "media_type": (
+                                redirect_media_values[0].split(";", 1)[0].strip().lower()
+                                if redirect_media_values else None
+                            ),
+                            "content_encoding_observation": (
+                                ", ".join(redirect_encoding_values) if redirect_encoding_values else None
+                            ),
+                            "capture_agent": (
+                                f"headless-chromium-validation/0.1; Python {platform.python_version()}; "
+                                f"Playwright {package_version('playwright')}; Chromium {browser.version}"
+                            ),
+                        })
                         target_url = urljoin(current_url, location)
                         validate_target(
                             target_url,
@@ -387,7 +428,9 @@ async def fetch_static(
             except Exception as exc:
                 if blocked:
                     raise FetchBlockedError(
-                        f"Navigation stopped by policy; blocked {len(blocked)} request(s)"
+                        f"Navigation stopped by policy; blocked {len(blocked)} request(s)",
+                        response_events=redirect_responses,
+                        blocked_resources=blocked,
                     ) from exc
                 raise
             try:
@@ -432,6 +475,7 @@ async def fetch_static(
                 capture_agent=capture_agent,
                 received_at=datetime.now(timezone.utc).isoformat(),
                 redirect_chain=redirects,
+                redirect_responses=redirect_responses,
                 blocked_resources=blocked,
                 omissions=omissions,
                 capture_scope="main_document_only",
