@@ -273,7 +273,7 @@ def write_attempt(
     attempts_dir.mkdir(parents=True, exist_ok=True)
     path = attempts_dir / f"{attempt_id}.html"
     try:
-        with path.open("x", encoding="utf-8", newline="\\n") as stream:
+        with path.open("x", encoding="utf-8", newline="\n") as stream:
             stream.write(document)
     except FileExistsError as exc:
         raise PayloadStoreError(f"Attempt already exists and cannot be overwritten: {attempt_id}") from exc
