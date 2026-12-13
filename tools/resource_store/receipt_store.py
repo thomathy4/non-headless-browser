@@ -138,6 +138,42 @@ def write_payload(root: str | Path, raw: bytes, payload_id: str | None = None) -
     )
 
 
+class _InertHTMLGuard(HTMLParser):
+    """Reject active markup and remote-loading attributes in stored documents."""
+
+    ACTIVE_TAGS = {
+        "script", "iframe", "object", "embed", "form", "style", "link",
+        "svg", "canvas", "video", "audio", "img", "source",
+    }
+    URL_ATTRIBUTES = {"src", "action", "formaction", "xlink:href"}
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.violations: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag.lower() in self.ACTIVE_TAGS:
+            self.violations.append(f"active or externally loading element: {tag}")
+        for name, value in attrs:
+            lowered = name.lower()
+            if lowered.startswith("on") or lowered == "style":
+                self.violations.append(f"active attribute: {name}")
+            if lowered in self.URL_ATTRIBUTES:
+                self.violations.append(f"resource-loading attribute: {name}")
+            if lowered in {"href", "src"} and value:
+                target = value.strip().lower()
+                if target.startswith(("javascript:", "vbscript:", "data:", "http:", "https:", "//")):
+                    self.violations.append(f"executable or remote URL: {value}")
+
+
+def _assert_inert_html(source: str) -> None:
+    guard = _InertHTMLGuard()
+    guard.feed(source)
+    guard.close()
+    if guard.violations:
+        raise PayloadStoreError("; ".join(guard.violations))
+
+
 class _ManifestParser(HTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
@@ -225,6 +261,7 @@ def read_payload(root: str | Path, payload_id: str) -> bytes:
     _validate_payload_id(payload_id)
     payload_dir = Path(root) / payload_id
     manifest_source = (payload_dir / "manifest.html").read_text(encoding="utf-8")
+    _assert_inert_html(manifest_source)
     manifest = _ManifestParser()
     manifest.feed(manifest_source)
     manifest.close()
@@ -249,6 +286,9 @@ def read_payload(root: str | Path, payload_id: str) -> bytes:
         raise PayloadStoreError("Invalid SHA-256 syntax")
     if expected_length < 0 or expected_count < 0:
         raise PayloadStoreError("Negative length or chunk count")
+    required_count = (expected_length + CHUNK_BYTES - 1) // CHUNK_BYTES
+    if expected_count != required_count:
+        raise PayloadStoreError("Chunk count is inconsistent with total byte length")
     if len(manifest.chunks) != expected_count:
         raise PayloadStoreError("Chunk count does not match manifest")
 
@@ -261,6 +301,7 @@ def read_payload(root: str | Path, payload_id: str) -> bytes:
             raise PayloadStoreError("Unexpected or non-canonical chunk path")
         chunk_path = payload_dir / expected_href
         chunk_source = chunk_path.read_text(encoding="utf-8")
+        _assert_inert_html(chunk_source)
         chunk_parser = _ChunkParser()
         chunk_parser.feed(chunk_source)
         chunk_parser.close()
@@ -282,8 +323,8 @@ def read_payload(root: str | Path, payload_id: str) -> bytes:
             raise PayloadStoreError(f"Chunk {index} contains invalid Base64") from exc
         if len(decoded) != decoded_length:
             raise PayloadStoreError(f"Chunk {index} decoded length mismatch")
-        if len(decoded) > CHUNK_BYTES:
-            raise PayloadStoreError(f"Chunk {index} exceeds the maximum decoded size")
+        if len(decoded) == 0 or len(decoded) > CHUNK_BYTES:
+            raise PayloadStoreError(f"Chunk {index} has an invalid decoded size")
         if expected_index < expected_count - 1 and len(decoded) != CHUNK_BYTES:
             raise PayloadStoreError(f"Non-final chunk {index} has the wrong size")
         output.extend(decoded)
