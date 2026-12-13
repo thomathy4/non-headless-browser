@@ -91,11 +91,14 @@ def test_redirect_to_different_host_is_blocked():
     thread.start()
     url = f"http://127.0.0.1:{server.server_port}/redirect"
     try:
-        with pytest.raises(FetchBlockedError, match="stopped by policy"):
+        with pytest.raises(FetchBlockedError, match="stopped by policy") as blocked_error:
             asyncio.run(fetch_static(
                 url,
                 private_test_hosts=frozenset({"127.0.0.1"}),
             ))
+        assert len(blocked_error.value.response_events) == 1
+        assert blocked_error.value.response_events[0]["status"] == 302
+        assert blocked_error.value.response_events[0]["url"] == url
 
         # The redirect target must be rejected by the route policy before the
         # local server receives it. Returning 200 from /landing makes a missed
@@ -172,3 +175,57 @@ def test_self_closing_script_cannot_leak_script_text_into_derivative():
     assert "secret_code" not in static_text
     assert "later text" not in static_text
     assert any(item["feature"] == "script" for item in omissions)
+
+
+
+def test_same_origin_redirect_records_each_response_separately():
+    requests_seen = []
+
+    class RedirectHandler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            requests_seen.append(self.path)
+            if self.path == "/redirect":
+                self.send_response(302)
+                self.send_header("Location", f"http://127.0.0.1:{self.server.server_port}/landing")
+                self.send_header("Content-Type", "text/plain")
+                self.end_headers()
+                self.wfile.write(b"redirect response body")
+                return
+            if self.path == "/landing":
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.end_headers()
+                self.wfile.write(b"<title>landed</title><h1>Final document</h1>")
+                return
+            self.send_error(404)
+
+        def log_message(self, *_args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), RedirectHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    url = f"http://127.0.0.1:{server.server_port}/redirect"
+    final_url = f"http://127.0.0.1:{server.server_port}/landing"
+    try:
+        result = asyncio.run(fetch_static(
+            url,
+            private_test_hosts=frozenset({"127.0.0.1"}),
+        ))
+        assert result.final_url == final_url
+        assert result.redirect_chain == [url, final_url]
+        assert len(result.redirect_responses) == 1
+        redirect = result.redirect_responses[0]
+        assert redirect["url"] == url
+        assert redirect["status"] == 302
+        assert redirect["body"] == b"redirect response body"
+        assert redirect["redirect_chain"] == [url]
+        assert any(
+            header["name"].lower() == "location" and header["value"] == final_url
+            for header in redirect["headers"]
+        )
+        assert requests_seen == ["/redirect", "/landing"]
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
