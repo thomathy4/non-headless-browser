@@ -112,7 +112,7 @@ def validate_target(
 
 _BLOCKED_CONTENT_TAGS = {
     "script", "style", "noscript", "iframe", "object", "embed",
-    "svg", "canvas", "video", "audio", "form", "template",
+    "svg", "canvas", "video", "audio", "form", "template", "applet", "frame", "frameset", "portal", "fencedframe",
 }
 _OMITTED_ELEMENTS = {"img", "source", "track", "link", "input", "button"}
 _BLOCK_BOUNDARIES = {"address", "article", "blockquote", "br", "dd", "div", "dl",
@@ -180,6 +180,13 @@ class _StaticTextParser(HTMLParser):
 
         if not self.blocked_stack and tag in _BLOCK_BOUNDARIES:
             self.parts.append("\n")
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        # In HTML, a self-closing flag does not reliably close raw-text elements
+        # such as script/style. Keep their content blocked until an explicit end tag.
+        self.handle_starttag(tag, attrs)
+        if tag not in _BLOCKED_CONTENT_TAGS:
+            self.handle_endtag(tag)
 
     def handle_endtag(self, tag: str) -> None:
         for index in range(len(self.blocked_stack) - 1, -1, -1):
