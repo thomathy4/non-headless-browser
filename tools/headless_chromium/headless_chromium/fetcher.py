@@ -550,12 +550,14 @@ def _blocked_report(attempt_reference, redirect_receipt_ids: list[str], reason: 
     )
 
 
-def _report_html(report: dict, payload_reference, receipt_reference, representation_reference, site_id: str, resource_id: str,
+def _report_html(report: dict, payload_reference, receipt_reference, representation_reference, locator: dict[str, str], site_id: str, resource_id: str,
                  redirect_receipt_ids: list[str]) -> str:
     rows = []
     values = dict(report)
     values["site_id"] = site_id
     values["resource_id"] = resource_id
+    values["locator_id"] = locator["locator_id"]
+    values["locator_record"] = "identities/locators/" + Path(locator["path"]).name
     values["receipt_id"] = receipt_reference.receipt_id
     values["receipt_path"] = receipt_reference.path
     values["redirect_receipt_ids"] = redirect_receipt_ids
@@ -587,6 +589,7 @@ def _report_html(report: dict, payload_reference, receipt_reference, representat
         f'<p><a href="receipts/{receipt_reference.receipt_id}.html">Open final response receipt</a></p>'
         f'<p><a href="sites/{site_id}/index.html">Open canonical local site</a></p>'
         f'<p><a href="resources/{resource_id}/index.html">Open local resource history</a></p>'
+        f'<p><a href="identities/locators/{html.escape(Path(locator["path"]).name)}">Open locator association record</a></p>'
         f'<p><a href="representations/{representation_reference.representation_id}/document.html">Open text-only derived representation</a></p>'
         f'<p><a href="representations/{representation_reference.representation_id}/record.html">Open representation provenance record</a></p>'
         f'<ol>{redirect_links}</ol>'
@@ -696,7 +699,7 @@ async def _main() -> None:
     rebuild_local_indexes(output)
     (output / "report.html").write_text(
         _report_html(result.report(), payload_reference, receipt_reference, representation_reference,
-                     site_id, resource_id, redirect_receipt_ids),
+                     locator, site_id, resource_id, redirect_receipt_ids),
         encoding="utf-8",
     )
     print(
