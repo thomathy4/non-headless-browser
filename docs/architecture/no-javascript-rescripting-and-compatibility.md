@@ -1,6 +1,6 @@
 # No-JavaScript Rescripting and Compatibility Architecture
 
-Status: implementation proposal and compatibility contract  
+Status: implementation contract; current branch implementation status is recorded below  
 Baseline: `main` at `7aec30ca462211eba8c352537ea2fef75728586d`
 
 ## Governing rule
@@ -64,6 +64,13 @@ The Google Search workflow is now connected to the address bar on branch `work/h
 
 This is the first UI integration, not proof that Google's current live response will always be parseable. Google may return consent, verification, throttling, or changed markup; the adapter must show an honest empty state rather than execute scripts. The integration is GET-only and does not yet provide cookies/session parity, POST forms, or general subresource interception. The physical Android 14 runtime test remains outstanding.
 
+## Verification evidence (2026-12-13)
+
+- GitHub Actions run [#61](https://github.com/thomathy4/non-headless-browser/actions/runs/49120596419) completed successfully on branch `work/html-rescripting-google-search` at commit `fb77908490b59a6bb817476f213e5fd7a8e507e2`.
+- The `verify-and-build` job completed its tests, Android lint, debug APK assembly, and artifact upload successfully.
+- This CI result verifies the automated build/test pipeline only. It does not establish that current live Google responses are parseable or that the app has been installed and exercised on physical Android 14 hardware.
+- Debug APK artifact: [non-headless-browser-debug-apk](https://github.com/thomathy4/non-headless-browser/actions/runs/49120596419/artifacts/16678673913) (artifact retention expires 2026-12-27).
+
 ## Remaining implementation sequence
 
 1. Validate the integrated Google flow against live Google responses, including consent/verification and changed markup.
@@ -101,4 +108,4 @@ Implementation status on branch `work/html-rescripting-google-search`:
 - Redirect validation is application-level. DNS resolution pinning, DNS-rebinding defenses, IP-range policy, proxy handling, certificate transparency/pinning, and a complete browser-grade connection security model are not yet implemented. The browser must not describe this slice as a full network firewall.
 - The receipt preserves the HTTP response entity bytes delivered by Android's `HttpURLConnection` API with identity encoding requested; it is not a packet-level capture of TLS records or HTTP framing.
 - Response size is capped at 8 MiB in this first slice. Larger resources are rejected rather than silently truncated.
-- The client is not yet connected to the visible address bar/navigation flow. That integration is the next step after the receipt and redirect tests pass.
+- The browser-owned top-level GET client is connected to the visible address-bar/search flow through `performGoogleSearch` and `GoogleSearchWorkflow` on this branch. This does not make it a full replacement for WebView's subresource loader.
