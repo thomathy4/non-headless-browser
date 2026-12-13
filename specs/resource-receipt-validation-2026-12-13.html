@@ -94,6 +94,23 @@
 <p>Live capture identities: site <code>s-76c574aaf7818053c733cc0b4f187edf</code>; resource <code>r-b70ace4a7b8c5f1fb778696056114907</code>; receipt <code>rc-3445c00297a1d772a571357fd83d5ffe</code>; payload <code>p-ce2036fa60de0f76a520b31115ccc69a</code>.</p>
 <p>Evidence artifact: <a href="https://github.com/thomathy4/non-headless-browser/actions/runs/49107616500/artifacts/16673247247">headless-chromium-example-com-evidence</a>. Artifact ID <code>16673247247</code>; archive SHA-256 <code>e1fc5ee782da26cf451125036a1b45c39608c2b6b451299e0492a556b95707ac</code>.</p>
 
+
+<h2>Logical identity, locator, and representation validation</h2>
+<p>Validated commit: <code>3388210093e01613c2e2f60d882ce23e232cd0eb</code>.</p>
+<p>Workflow: <a href="https://github.com/thomathy4/non-headless-browser/actions/runs/49108627055">GitHub Actions run 49108627055</a>. Result: success.</p>
+<ul>
+<li>Headless security/retrieval suite: 14 passed.</li>
+<li>Payload, identity, schema, receipt, redirect, attempt, representation, and offline-retrieval suite: 52 passed.</li>
+<li>Logical resource IDs are independent of URLs. Locator association records have separate <code>l-</code> identities, site/resource references, relationship, evidence, and timestamps.</li>
+<li>Unknown URLs create new logical resource identities by default; explicit alias association is required to attach a new locator to an existing resource. Conflicting associations fail closed.</li>
+<li>Each receipt records the exact locator identity used for its response URL; offline validation resolves and verifies that locator against the resource and site IDs.</li>
+<li>Derived representation documents and provenance records pass source-receipt, source-digest, document-length, document-digest, and inert-HTML validation.</li>
+<li>Offline retrieval and canonical local site/resource indexes pass, including cross-domain locator aliases.</li>
+<li>Live capture: HTTP 200; 577 response-body bytes; byte-for-byte payload reconstruction and SHA-256 verification successful.</li>
+</ul>
+<p>Live capture identities: site <code>s-f8453304d737f3fe9a95c23b7248c547</code>; resource <code>r-f3668555375029e7c0cbe9dc6e2b800a</code>; receipt <code>rc-d2903aaf1127ecc7a785776f1eab390a</code>; payload <code>p-f97128bdc9e34c8064512890d26d2811</code>.</p>
+<p>Evidence artifact: <a href="https://github.com/thomathy4/non-headless-browser/actions/runs/49108627055/artifacts/16673738558">headless-chromium-example-com-evidence</a>. Artifact ID <code>16673738558</code>; archive SHA-256 <code>49f53b2f0c8c86de7c9dc5a88cde03367f604446ad978f9e57382c90fd1d4af4</code>. The capture package consists of HTML-only records, payload documents, representation documents, and local indexes.</p>
+
 </main>
 </body>
 </html>
