@@ -54,7 +54,7 @@ class GoogleSearchAdapterTest {
             receiptId = "receipt-123"
         )
         val parsed = org.jsoup.Jsoup.parse(output)
-        assertTrue(parsed.text().contains("<cats>"))
+        assertEquals("<cats>", parsed.selectFirst("input[name=q]")?.attr("value"))
         assertEquals("<img src=x onerror=alert(1)>", parsed.selectFirst("a")?.text())
         assertTrue(parsed.select("img").isEmpty())
         assertTrue(parsed.text().contains("receipt-123"))
