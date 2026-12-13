@@ -16,6 +16,7 @@ from .receipt_store import PayloadReference, PayloadStoreError, SCHEMA_VERSION
 _RECEIPT_ID_RE = re.compile(r"^rc-[0-9a-f]{32}$")
 _SITE_ID_RE = re.compile(r"^s-[0-9a-f]{32}$")
 _RESOURCE_ID_RE = re.compile(r"^r-[0-9a-f]{32}$")
+_ATTEMPT_ID_RE = re.compile(r"^a-[0-9a-f]{32}$")
 _SENSITIVE_HEADER_MARKERS = ("authorization", "cookie", "api-key", "token", "secret", "password")
 
 
@@ -198,3 +199,82 @@ def write_receipt(
         raise PayloadStoreError(f"Receipt already exists and cannot be overwritten: {receipt_id}") from exc
 
     return ReceiptReference(receipt_id=receipt_id, path=str(path))
+
+
+@dataclass(frozen=True)
+class AttemptReference:
+    attempt_id: str
+    path: str
+
+
+def write_attempt(
+    root: str | Path,
+    *,
+    requested_url: str,
+    request_method: str,
+    attempted_at: str,
+    outcome: str,
+    reason: str,
+    redirect_receipt_ids: Iterable[str] = (),
+    blocked_resources: Iterable[Mapping[str, str]] = (),
+    attempt_id: str | None = None,
+) -> AttemptReference:
+    """Write an HTML attempt record when a request does not reach a final response."""
+    if not requested_url or not request_method or not reason:
+        raise ValueError("attempt URL, method, and reason are required")
+    if outcome not in {"blocked", "failed", "incomplete"}:
+        raise ValueError("unsupported attempt outcome")
+    try:
+        parsed = datetime.fromisoformat(attempted_at.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError("attempted_at must be ISO 8601") from exc
+    if parsed.tzinfo is None:
+        raise ValueError("attempted_at must include a timezone")
+
+    related = list(redirect_receipt_ids)
+    if len(related) != len(set(related)) or any(not _RECEIPT_ID_RE.fullmatch(item) for item in related):
+        raise ValueError("redirect_receipt_ids must be unique valid receipt identities")
+    if attempt_id is None:
+        attempt_id = "a-" + secrets.token_hex(16)
+    if not _ATTEMPT_ID_RE.fullmatch(attempt_id):
+        raise PayloadStoreError("Invalid attempt identity")
+
+    redirect_list = _ordered_list("redirect-receipt-ids", related) if related else ""
+    blocked_items = []
+    for item in blocked_resources:
+        url = str(item.get("url", ""))
+        block_reason = str(item.get("reason", ""))
+        blocked_items.append(
+            "<li><span data-field=\"blocked-url\">" + html.escape(url) +
+            "</span><span data-field=\"blocked-reason\">" + html.escape(block_reason) +
+            "</span></li>"
+        )
+    blocked_list = (
+        '<ol data-field="blocked-resources">' + "".join(blocked_items) + "</ol>"
+        if blocked_items else _scalar("blocked-resources", "No additional blocked resources were recorded.", "unknown")
+    )
+
+    document = (
+        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+        f'<title>Request attempt {attempt_id}</title></head><body>'
+        f'<article data-record-kind="request-attempt" data-schema-version="{SCHEMA_VERSION}" '
+        f'data-attempt-id="{attempt_id}">'
+        + _scalar("attempt-id", attempt_id)
+        + _scalar("requested-url", requested_url)
+        + _scalar("request-method", request_method)
+        + _scalar("attempted-at", attempted_at)
+        + _scalar("attempt-outcome", outcome)
+        + _scalar("attempt-reason", reason)
+        + redirect_list
+        + blocked_list
+        + '</article></body></html>'
+    )
+    attempts_dir = Path(root) / "attempts"
+    attempts_dir.mkdir(parents=True, exist_ok=True)
+    path = attempts_dir / f"{attempt_id}.html"
+    try:
+        with path.open("x", encoding="utf-8", newline="\\n") as stream:
+            stream.write(document)
+    except FileExistsError as exc:
+        raise PayloadStoreError(f"Attempt already exists and cannot be overwritten: {attempt_id}") from exc
+    return AttemptReference(attempt_id=attempt_id, path=str(path))
