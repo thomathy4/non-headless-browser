@@ -18,7 +18,7 @@ _ID_PATTERNS = {
     "payload-id": re.compile(r"^p-[0-9a-f]{32}$"),
 }
 _REQUIRED_FIELDS = {
-    "record-id", "site-id", "resource-id", "requested-url", "response-request-url",
+    "record-id", "site-id", "resource-id", "locator-id", "requested-url", "response-request-url",
     "final-url", "request-method", "received-at", "response-status", "media-type",
     "body-byte-length", "body-sha256", "body-capture-boundary",
     "content-encoding-observation", "payload-id", "payload-location",
@@ -130,6 +130,8 @@ def read_receipt(root: str | Path, receipt_id: str, verify_payload: bool = True)
     for field in ("site-id", "resource-id"):
         if not _ID_PATTERNS[field].fullmatch(fields[field]):
             raise PayloadStoreError(f"Invalid {field}")
+    if not re.fullmatch(r"l-[0-9a-f]{32}", fields["locator-id"]):
+        raise PayloadStoreError("Invalid locator-id")
     if fields["receipt-state"] not in {"complete", "incomplete"}:
         raise PayloadStoreError("Invalid receipt state")
     if fields["receipt-state"] == "incomplete" and len(parser.fields.get("incomplete-reason", [])) != 1:
@@ -172,6 +174,15 @@ def read_receipt(root: str | Path, receipt_id: str, verify_payload: bool = True)
     for prior_id in prior_receipts:
         if not (Path(root) / "receipts" / f"{prior_id}.html").is_file():
             raise PayloadStoreError(f"Missing preceding redirect receipt: {prior_id}")
+    from .identity_store import IdentityRegistry
+    locator = IdentityRegistry(root).locator_for_url(fields["response-request-url"])
+    if (
+        locator["locator_id"] != fields["locator-id"]
+        or locator["resource_id"] != fields["resource-id"]
+        or locator["site_id"] != fields["site-id"]
+    ):
+        raise PayloadStoreError("Receipt locator identity does not match its site/resource association")
+
     payload_state = parser.states.get("payload-id", "observed")
     payload_id = fields["payload-id"]
     if payload_state == "observed":
