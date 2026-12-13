@@ -16,14 +16,18 @@
 <li>Create-only payload identity/path handling; collisions do not overwrite earlier payloads.</li>
 <li>Conformance tests for arbitrary byte sequences, invalid UTF-8, empty and boundary payloads, multi-chunk data, altered/missing chunks, active markup rejection, and identity validation.</li>
 <li>Headless capture CLI integration: retain the Playwright response-body bytes in HTML payload chunks, reconstruct them immediately, and compare the reconstructed bytes byte-for-byte with the received buffer.</li>
+<li>Canonical receipt writer: one append-only HTML receipt for the captured final main-document response, including ordered request/response headers where exposed, sensitive-header redaction, explicit unknown states, payload link, site/resource IDs, capture boundary, and timestamp.</li>
+<li>Persistent site/resource identity registry: random local IDs mapped from normalized hostname and normalized resource URL through HTML-only mapping records.</li>
+<li>End-to-end CI evidence: 13 headless tests and 32 store/schema/identity/receipt tests pass; live example.com capture and byte-for-byte payload reconstruction succeed; seven inert HTML evidence files are uploaded.</li>
 <li>Capture derivative and diagnostic output are separate HTML documents. The derivative is text-only and omits script/style/media/form content; the report is explicitly labelled diagnostic, not a canonical receipt.</li>
 </ul>
 <h2>Not yet implemented</h2>
 <ul>
-<li>Canonical receipt documents containing the full required request/response fields.</li>
-<li>Persistent site and resource identity indexes across separate capture runs.</li>
+<li>Separate receipt records for each intermediate redirect response. The current CLI writes the final response receipt and records the redirect URL chain; per-hop redirect receipts remain outstanding.</li>
+<li>Explicit alias records linking requested URLs and redirect destinations to logical resources.</li>
 <li>Stable local navigation indexes and explicit URL alias/history relationships.</li>
-<li>Offline retrieval interface and integration with the Android WebView application.</li>
+<li>Offline local retrieval interface and canonical per-site navigation pages.</li>
+<li>Integration with the Android WebView application.</li>
 <li>Full dependency and network-isolation hardening for production deployment, including DNS pinning/egress controls.</li>
 </ul>
 <h2>Dependency decisions</h2>
@@ -32,6 +36,7 @@
 <li>Beautiful Soup was removed because the prototype no longer needs a third-party HTML parser for its text-only derivative.</li>
 <li>The payload store uses only Python standard-library modules.</li>
 <li>Playwright remains isolated to the headless retrieval prototype. The page context disables page JavaScript; Playwright's Python package uses an internal Node.js driver, which is distinct from running page scripts.</li>
+<li>CI evidence currently covers a non-redirected example.com response. A complete receipt set for each redirect hop is still required before claiming full per-response receipt conformance for redirected navigation.</li>
 <li>Direct browser and test dependencies are pinned in <code>tools/headless_chromium/requirements.txt</code>; the build-backend dependency was removed from the CI install path.</li>
 </ul>
 <h2>Architecture boundary</h2>
