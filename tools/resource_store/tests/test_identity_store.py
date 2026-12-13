@@ -61,6 +61,13 @@ class IdentityRegistryTests(unittest.TestCase):
             "https://xn--bcher-kva.example/a",
         )
 
+    def test_ipv6_literal_is_normalized_and_bracketed_in_resource_url(self):
+        self.assertEqual(normalize_host("https://[2001:0db8:0:0::1]/"), "2001:db8::1")
+        self.assertEqual(
+            normalize_resource_url("HTTPS://[2001:0db8:0:0::1]:443/a#part"),
+            "https://[2001:db8::1]/a",
+        )
+
     def test_credentials_and_non_http_schemes_are_rejected(self):
         with self.assertRaises(ValueError):
             normalize_host("https://user:pass@example.com/")
