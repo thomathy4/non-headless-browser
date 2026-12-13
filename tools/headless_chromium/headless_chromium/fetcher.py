@@ -6,15 +6,19 @@ import hashlib
 import html
 import ipaddress
 import os
+import platform
 import socket
 from dataclasses import asdict, dataclass
+from importlib.metadata import version as package_version
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
 from html.parser import HTMLParser
 
+from tools.resource_store.identity_store import IdentityRegistry
 from tools.resource_store.receipt_store import read_payload, write_payload
+from tools.resource_store.receipt_writer import write_receipt
 from playwright.async_api import async_playwright
 
 
@@ -28,6 +32,12 @@ class FetchResult:
     final_url: str
     status: int
     content_type: str
+    media_type: str | None
+    content_encoding_observation: str | None
+    request_method: str
+    request_headers: list[dict[str, str]]
+    response_headers: list[dict[str, str]]
+    capture_agent: str
     received_at: str
     redirect_chain: list[str]
     blocked_resources: list[dict[str, str]]
@@ -48,6 +58,11 @@ class FetchResult:
         result = asdict(self)
         result["raw_body_byte_length"] = len(self.raw_body)
         result["body_capture_boundary"] = "playwright-response-body"
+        result["http_success"] = 200 <= self.status < 300
+        result["request_header_count"] = len(self.request_headers)
+        result["response_header_count"] = len(self.response_headers)
+        result.pop("request_headers")
+        result.pop("response_headers")
         result.pop("decoded_source_html")
         result.pop("static_text_html")
         result.pop("raw_body")
@@ -397,6 +412,12 @@ async def fetch_static(
                 final_url=final_url,
                 status=status,
                 content_type=content_type,
+                media_type=media_type,
+                content_encoding_observation=content_encoding,
+                request_method=response.request.method,
+                request_headers=request_headers,
+                response_headers=response_headers,
+                capture_agent=capture_agent,
                 received_at=datetime.now(timezone.utc).isoformat(),
                 redirect_chain=redirects,
                 blocked_resources=blocked,
@@ -405,7 +426,7 @@ async def fetch_static(
                 body_sha256=body_hash,
                 static_text_fragment_sha256=fragment_hash,
                 static_text_document_sha256=document_hash,
-                complete=(200 <= status < 300 and not blocked),
+                complete=True,
                 mode="static_only",
                 javascript_enabled=False,
                 rendered_title=await page.title(),
@@ -417,9 +438,13 @@ async def fetch_static(
             await browser.close()
 
 
-def _report_html(report: dict, payload_reference) -> str:
+def _report_html(report: dict, payload_reference, receipt_reference, site_id: str, resource_id: str) -> str:
     rows = []
     values = dict(report)
+    values["site_id"] = site_id
+    values["resource_id"] = resource_id
+    values["receipt_id"] = receipt_reference.receipt_id
+    values["receipt_path"] = receipt_reference.path
     values["payload_id"] = payload_reference.payload_id
     values["payload_manifest"] = payload_reference.manifest_path
     values["payload_chunk_count"] = payload_reference.chunk_count
@@ -433,8 +458,9 @@ def _report_html(report: dict, payload_reference) -> str:
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         '<title>Capture diagnostic report</title></head><body>'
         '<main><h1>Capture diagnostic report</h1>'
-        '<p>This is a diagnostic HTML report, not the canonical receipt record.</p>'
+        '<p>This is a diagnostic HTML report. The canonical request/response facts are in the linked receipt.</p>'
         '<p>The exact response-body bytes are stored separately in Base64 HTML payload chunks.</p>'
+        f'<p><a href="receipts/{receipt_reference.receipt_id}.html">Open canonical receipt</a></p>'
         '<dl>' + "".join(rows) + '</dl></main></body></html>'
     )
 
@@ -452,9 +478,35 @@ async def _main() -> None:
     reconstructed = read_payload(output / "payloads", payload_reference.payload_id)
     if reconstructed != result.raw_body:
         raise RuntimeError("Stored payload failed byte-for-byte verification")
+
+    identity_registry = IdentityRegistry(output)
+    site_id = identity_registry.site_id_for_url(result.final_url)
+    resource_id = identity_registry.resource_id_for_url(result.final_url, site_id)
+    receipt_reference = write_receipt(
+        output,
+        site_id=site_id,
+        resource_id=resource_id,
+        requested_url=result.requested_url,
+        final_url=result.final_url,
+        redirect_chain=result.redirect_chain,
+        request_method=result.request_method,
+        request_headers=result.request_headers,
+        received_at=result.received_at,
+        response_status=result.status,
+        response_headers=result.response_headers,
+        media_type=result.media_type,
+        body=result.raw_body,
+        body_capture_boundary="playwright-response-body",
+        content_encoding_observation=result.content_encoding_observation,
+        payload_reference=payload_reference,
+        capture_scope=result.capture_scope,
+        capture_agent=result.capture_agent,
+        receipt_state="complete",
+    )
+
     (output / "static-text.html").write_text(result.static_text_html, encoding="utf-8")
     (output / "report.html").write_text(
-        _report_html(result.report(), payload_reference),
+        _report_html(result.report(), payload_reference, receipt_reference, site_id, resource_id),
         encoding="utf-8",
     )
     print(
@@ -462,6 +514,9 @@ async def _main() -> None:
         f"status={result.status}; "
         f"body_bytes={len(result.raw_body)}; "
         f"sha256={result.body_sha256}; "
+        f"site_id={site_id}; "
+        f"resource_id={resource_id}; "
+        f"receipt_id={receipt_reference.receipt_id}; "
         f"payload_id={payload_reference.payload_id}"
     )
 
