@@ -79,6 +79,21 @@
 <p>Live capture identities: site <code>s-6a3d2db22e5c2196fa8e719d7b24fd45</code>; resource <code>r-79fb9b2a2107efad967f98a14fa72e89</code>; receipt <code>rc-c4e2db0be319eb4b804cbbf7c61a71ce</code>; payload <code>p-44213847a7e7e7d79404a08917543454</code>.</p>
 <p>Evidence artifact: <a href="https://github.com/thomathy4/non-headless-browser/actions/runs/49107549153/artifacts/16673331990">headless-chromium-example-com-evidence</a>. Artifact ID <code>16673331990</code>; nine HTML files; archive SHA-256 <code>4d03ade6446c6308ee35fd1d2519b70c345b7d83ef0488cbfebe7cc25919e770</code>.</p>
 
+
+<h2>Receipt-chain and offline-index hardening validation</h2>
+<p>Validated commit: <code>d633e053bc06b95b034a52b2c183ffd8a6e31077</code>.</p>
+<p>Workflow: <a href="https://github.com/thomathy4/non-headless-browser/actions/runs/49107616500">GitHub Actions run 49107616500</a>. Result: success.</p>
+<ul>
+<li>Headless security/retrieval suite: 14 passed.</li>
+<li>Payload, identity, schema, receipt, redirect, attempt, and offline-retrieval suite: 43 passed.</li>
+<li>Receipt validation now enforces one preceding redirect receipt for each preceding redirect response, verifies those linked receipts exist, and requires an explicit reason for incomplete receipts.</li>
+<li>Identity normalization tests include IDNs and IPv4/IPv6 literals.</li>
+<li>Live capture: HTTP 200; 577 response-body bytes; byte-for-byte reconstruction and SHA-256 verification successful.</li>
+<li>All nine uploaded evidence files are HTML, including canonical local site and resource indexes.</li>
+</ul>
+<p>Live capture identities: site <code>s-76c574aaf7818053c733cc0b4f187edf</code>; resource <code>r-b70ace4a7b8c5f1fb778696056114907</code>; receipt <code>rc-3445c00297a1d772a571357fd83d5ffe</code>; payload <code>p-ce2036fa60de0f76a520b31115ccc69a</code>.</p>
+<p>Evidence artifact: <a href="https://github.com/thomathy4/non-headless-browser/actions/runs/49107616500/artifacts/16673247247">headless-chromium-example-com-evidence</a>. Artifact ID <code>16673247247</code>; archive SHA-256 <code>e1fc5ee782da26cf451125036a1b45c39608c2b6b451299e0492a556b95707ac</code>.</p>
+
 </main>
 </body>
 </html>
