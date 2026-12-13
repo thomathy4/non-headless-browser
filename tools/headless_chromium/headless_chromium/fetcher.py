@@ -5,7 +5,6 @@ import asyncio
 import hashlib
 import html
 import ipaddress
-import json
 import os
 import socket
 from dataclasses import asdict, dataclass
@@ -13,7 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
-from tools.resource_store.receipt_store import write_payload
+from tools.resource_store.receipt_store import read_payload, write_payload
 
 from html.parser import HTMLParser
 from playwright.async_api import async_playwright
@@ -443,6 +442,9 @@ async def _main() -> None:
     output.mkdir(parents=True, exist_ok=True)
 
     payload_reference = write_payload(output / "payloads", result.raw_body)
+    reconstructed = read_payload(output / "payloads", payload_reference.payload_id)
+    if reconstructed != result.raw_body:
+        raise RuntimeError("Stored payload failed byte-for-byte verification")
     (output / "static-text.html").write_text(result.sanitized_html, encoding="utf-8")
     (output / "report.html").write_text(
         _report_html(result.report(), payload_reference),
