@@ -16,7 +16,7 @@
 
 <section id="purpose">
 <h2>1. Purpose and invariants</h2>
-<p>A resource receipt records one response actually received at a stated capture boundary. A URL, rendered page, later response, or reconstruction is not evidence of an earlier receipt.</p>
+<p>A resource receipt records exactly one response actually received at a stated capture boundary, including each response in a redirect chain. A URL, rendered page, later response, or reconstruction is not evidence of an earlier receipt. A redirect chain is a sequence of requests and responses, not one response; each received redirect response and the final response receives its own receipt.</p>
 <ol>
 <li>One receipt represents one received response event. A blocked request with no response is an access-attempt event, not a resource receipt.</li>
 <li>Receipts are append-only. A correction, later observation, or new receipt is a new linked record; an existing receipt is never rewritten.</li>
@@ -57,9 +57,11 @@
 <tr><th scope="row">record-id</th><td>Exactly one</td><td>Receipt identity.</td></tr>
 <tr><th scope="row">site-id</th><td>Exactly one</td><td>Persistent site identity.</td></tr>
 <tr><th scope="row">resource-id</th><td>Exactly one</td><td>Logical resource identity.</td></tr>
-<tr><th scope="row">requested-url</th><td>Exactly one</td><td>Exact URL submitted to the receiving interface.</td></tr>
-<tr><th scope="row">final-url</th><td>Exactly one</td><td>URL associated with the response whose body was received.</td></tr>
-<tr><th scope="row">redirect-chain</th><td>One ordered list</td><td>Requested URL followed by each redirect destination actually followed. A non-redirected request has one entry.</td></tr>
+<tr><th scope="row">requested-url</th><td>Exactly one</td><td>Exact initial URL submitted by the user or caller for this navigation.</td></tr>
+<tr><th scope="row">response-request-url</th><td>Exactly one</td><td>Exact URL requested for the individual response represented by this receipt. For a non-redirected response, it equals requested-url.</td></tr>
+<tr><th scope="row">final-url</th><td>Exactly one</td><td>URL associated with this individual response. It equals response-request-url; a later redirect or final navigation response receives a separate receipt.</td></tr>
+<tr><th scope="row">redirect-chain</th><td>One ordered list</td><td>Initial requested URL followed by each redirect destination up to and including response-request-url. A non-redirected request has one entry.</td></tr>
+<tr><th scope="row">redirect-receipt-ids</th><td>Optional ordered list</td><td>Receipt identities of preceding redirect responses in this same navigation, in order. The final response receipt links the preceding redirect receipts.</td></tr>
 <tr><th scope="row">request-method</th><td>Exactly one</td><td>Method actually used.</td></tr>
 <tr><th scope="row">request-headers</th><td>One ordered list or explicit unknown</td><td>Header name/value observations exposed by the receiving interface. Sensitive values may be redacted, but redaction must be explicit.</td></tr>
 <tr><th scope="row">received-at</th><td>Exactly one</td><td>UTC timestamp observed after the body-read operation completed, ISO 8601 with Z offset.</td></tr>
