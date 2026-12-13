@@ -20,7 +20,6 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.switchmaterial.SwitchMaterial
 
@@ -72,7 +71,6 @@ class MainActivity : AppCompatActivity() {
             domStorageEnabled = false
             allowFileAccess = false
             allowContentAccess = false
-            javaScriptCanOpenWindowsAutomatically = false
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             safeBrowsingEnabled = true
             builtInZoomControls = true
@@ -158,7 +156,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
     private fun bindControls() {
         btnGo.setOnClickListener { navigateTo(etUrl.text.toString()) }
         etUrl.setOnEditorActionListener { _, actionId, _ ->
