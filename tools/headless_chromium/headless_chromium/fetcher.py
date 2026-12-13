@@ -403,6 +403,18 @@ async def fetch_static(
             content_type = response.headers.get("content-type", "")
             if "text/html" not in content_type.lower():
                 raise FetchBlockedError(f"Expected text/html, received {content_type!r}")
+            request_headers = await response.request.headers_array()
+            response_headers = await response.headers_array()
+            media_type = content_type.split(";", 1)[0].strip().lower() or None
+            content_encodings = [
+                header["value"] for header in response_headers
+                if header["name"].lower() == "content-encoding"
+            ]
+            content_encoding = ", ".join(content_encodings) if content_encodings else None
+            capture_agent = (
+                f"headless-chromium-validation/0.1; Python {platform.python_version()}; "
+                f"Playwright {package_version('playwright')}; Chromium {browser.version}"
+            )
             body_hash = hashlib.sha256(body).hexdigest()
             decoded_source_html = body.decode("utf-8", errors="replace")
             static_text, fragment_hash, document_hash, omissions = make_static_text_representation(decoded_source_html, body_hash, final_url)
