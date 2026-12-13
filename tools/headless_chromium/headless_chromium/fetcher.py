@@ -507,10 +507,12 @@ def _persist_redirect_response(output: Path, registry: IdentityRegistry, request
     response_url = str(event["url"])
     site_id = registry.site_id_for_url(response_url)
     resource_id = registry.resource_id_for_url(response_url, site_id)
+    locator = registry.locator_for_url(response_url)
     receipt_reference = write_receipt(
         output,
         site_id=site_id,
         resource_id=resource_id,
+        locator_id=locator["locator_id"],
         requested_url=requested_url,
         response_request_url=response_url,
         final_url=response_url,
@@ -654,11 +656,13 @@ async def _main() -> None:
 
     site_id = identity_registry.site_id_for_url(result.final_url)
     resource_id = identity_registry.resource_id_for_url(result.final_url, site_id)
+    locator = identity_registry.locator_for_url(result.final_url)
     representation_id = allocate_representation_id(output)
     receipt_reference = write_receipt(
         output,
         site_id=site_id,
         resource_id=resource_id,
+        locator_id=locator["locator_id"],
         requested_url=result.requested_url,
         response_request_url=result.final_url,
         final_url=result.final_url,
