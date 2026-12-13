@@ -62,6 +62,8 @@ jobs:
           assert any(path.parent.name == "receipts" for path in files)
           assert any(path.parent.name == "sites" for path in files)
           assert any(path.parent.name == "resources" for path in files)
+          assert list(root.glob("sites/*/index.html")), "canonical site index missing"
+          assert list(root.glob("resources/*/index.html")), "resource history index missing"
 
           class Guard(HTMLParser):
               def __init__(self):
