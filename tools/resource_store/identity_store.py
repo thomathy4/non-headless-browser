@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import html
 import re
 import secrets
@@ -51,13 +52,20 @@ def _single(fields: dict[str, list[str]], name: str) -> str:
     return values[0]
 
 
+def _canonical_hostname(hostname: str) -> str:
+    try:
+        return ipaddress.ip_address(hostname).compressed
+    except ValueError:
+        return hostname.encode("idna").decode("ascii").lower().rstrip(".")
+
+
 def normalize_host(url: str) -> str:
     parsed = urlsplit(url)
     if parsed.scheme.lower() not in {"http", "https"} or not parsed.hostname:
         raise ValueError("Only absolute HTTP(S) URLs with a hostname have site identities")
     if parsed.username is not None or parsed.password is not None:
         raise ValueError("URLs containing credentials are not permitted")
-    return parsed.hostname.encode("idna").decode("ascii").lower().rstrip(".")
+    return _canonical_hostname(parsed.hostname)
 
 
 def normalize_resource_url(url: str) -> str:
@@ -67,10 +75,11 @@ def normalize_resource_url(url: str) -> str:
         raise ValueError("Only absolute HTTP(S) resource URLs are supported")
     if parsed.username is not None or parsed.password is not None:
         raise ValueError("URLs containing credentials are not permitted")
-    host = parsed.hostname.encode("idna").decode("ascii").lower().rstrip(".")
+    host = _canonical_hostname(parsed.hostname)
     port = parsed.port
     default_port = 443 if scheme == "https" else 80
-    authority = host if port is None or port == default_port else f"{host}:{port}"
+    host_authority = f"[{host}]" if ":" in host else host
+    authority = host_authority if port is None or port == default_port else f"{host_authority}:{port}"
     path = parsed.path or "/"
     # Fragments are client-side positions, not part of the server resource locator.
     return urlunsplit((scheme, authority, path, parsed.query, ""))
@@ -153,7 +162,6 @@ class IdentityRegistry:
         return identity
 
     def resource_id_for_url(self, url: str, site_id: str | None = None) -> str:
-        host = normalize_host(url)
         canonical_url = normalize_resource_url(url)
         expected_site_id = self.site_id_for_url(url)
         if site_id is not None and site_id != expected_site_id:
