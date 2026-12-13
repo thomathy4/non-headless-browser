@@ -17,6 +17,7 @@ class ReceiptWriterTests(unittest.TestCase):
         self.registry = IdentityRegistry(self.root)
         self.site_id = self.registry.site_id_for_url("https://example.com/")
         self.resource_id = self.registry.resource_id_for_url("https://example.com/")
+        self.locator_id = self.registry.locator_for_url("https://example.com/")["locator_id"]
 
     def tearDown(self):
         self.temp.cleanup()
@@ -26,6 +27,7 @@ class ReceiptWriterTests(unittest.TestCase):
         values = {
             "site_id": self.site_id,
             "resource_id": self.resource_id,
+            "locator_id": self.locator_id,
             "requested_url": "https://example.com/",
             "response_request_url": "https://example.com/",
             "final_url": "https://example.com/",
