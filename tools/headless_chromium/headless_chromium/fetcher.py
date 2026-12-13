@@ -18,7 +18,7 @@ from html.parser import HTMLParser
 
 from tools.resource_store.identity_store import IdentityRegistry
 from tools.resource_store.receipt_store import read_payload, write_payload
-from tools.resource_store.receipt_writer import write_receipt
+from tools.resource_store.receipt_writer import write_attempt, write_receipt
 from playwright.async_api import async_playwright
 
 
@@ -494,13 +494,67 @@ async def fetch_static(
             await browser.close()
 
 
-def _report_html(report: dict, payload_reference, receipt_reference, site_id: str, resource_id: str) -> str:
+def _persist_redirect_response(output: Path, registry: IdentityRegistry, requested_url: str,
+                                event: dict, prior_receipt_ids: list[str]) -> tuple[str, object]:
+    body = event["body"]
+    payload_reference = write_payload(output / "payloads", body)
+    reconstructed = read_payload(output / "payloads", payload_reference.payload_id)
+    if reconstructed != body:
+        raise RuntimeError("Redirect response payload failed byte-for-byte verification")
+
+    response_url = str(event["url"])
+    site_id = registry.site_id_for_url(response_url)
+    resource_id = registry.resource_id_for_url(response_url, site_id)
+    receipt_reference = write_receipt(
+        output,
+        site_id=site_id,
+        resource_id=resource_id,
+        requested_url=requested_url,
+        response_request_url=response_url,
+        final_url=response_url,
+        redirect_chain=event["redirect_chain"],
+        request_method=event["request_method"],
+        request_headers=event["request_headers"],
+        received_at=event["received_at"],
+        response_status=event["status"],
+        response_headers=event["headers"],
+        media_type=event["media_type"],
+        body=body,
+        body_capture_boundary=event["body_capture_boundary"],
+        content_encoding_observation=event["content_encoding_observation"],
+        payload_reference=payload_reference,
+        capture_scope="redirect_response_only",
+        capture_agent=event["capture_agent"],
+        receipt_state="complete",
+        redirect_receipt_ids=prior_receipt_ids,
+    )
+    return receipt_reference.receipt_id, payload_reference
+
+
+def _blocked_report(attempt_reference, redirect_receipt_ids: list[str], reason: str) -> str:
+    links = "".join(
+        f'<li><a href="receipts/{receipt_id}.html">Redirect receipt {html.escape(receipt_id)}</a></li>'
+        for receipt_id in redirect_receipt_ids
+    )
+    return (
+        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+        '<title>Blocked navigation record</title></head><body><main>'
+        '<h1>Navigation blocked</h1>'
+        f'<p>{html.escape(reason)}</p>'
+        f'<p><a href="attempts/{attempt_reference.attempt_id}.html">Open request-attempt record</a></p>'
+        f'<ol>{links}</ol></main></body></html>'
+    )
+
+
+def _report_html(report: dict, payload_reference, receipt_reference, site_id: str, resource_id: str,
+                 redirect_receipt_ids: list[str]) -> str:
     rows = []
     values = dict(report)
     values["site_id"] = site_id
     values["resource_id"] = resource_id
     values["receipt_id"] = receipt_reference.receipt_id
     values["receipt_path"] = receipt_reference.path
+    values["redirect_receipt_ids"] = redirect_receipt_ids
     values["payload_id"] = payload_reference.payload_id
     values["payload_manifest"] = payload_reference.manifest_path
     values["payload_chunk_count"] = payload_reference.chunk_count
@@ -510,13 +564,18 @@ def _report_html(report: dict, payload_reference, receipt_reference, site_id: st
             "<dt>" + html.escape(str(key)) + "</dt><dd><pre>"
             + html.escape(str(value)) + "</pre></dd>"
         )
+    redirect_links = "".join(
+        f'<li><a href="receipts/{html.escape(receipt_id)}.html">Redirect response receipt {html.escape(receipt_id)}</a></li>'
+        for receipt_id in redirect_receipt_ids
+    )
     return (
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         '<title>Capture diagnostic report</title></head><body>'
         '<main><h1>Capture diagnostic report</h1>'
-        '<p>This is a diagnostic HTML report. The canonical request/response facts are in the linked receipt.</p>'
+        '<p>This is a diagnostic HTML report. The canonical request/response facts are in the linked receipts.</p>'
         '<p>The exact response-body bytes are stored separately in Base64 HTML payload chunks.</p>'
-        f'<p><a href="receipts/{receipt_reference.receipt_id}.html">Open canonical receipt</a></p>'
+        f'<p><a href="receipts/{receipt_reference.receipt_id}.html">Open final response receipt</a></p>'
+        f'<ol>{redirect_links}</ol>'
         '<dl>' + "".join(rows) + '</dl></main></body></html>'
     )
 
@@ -526,9 +585,46 @@ async def _main() -> None:
     parser.add_argument("url")
     parser.add_argument("--out", default="artifacts/example-com")
     args = parser.parse_args()
-    result = await fetch_static(args.url)
     output = Path(args.out)
     output.mkdir(parents=True, exist_ok=True)
+
+    try:
+        result = await fetch_static(args.url)
+    except FetchBlockedError as exc:
+        registry = IdentityRegistry(output)
+        redirect_receipt_ids = []
+        for event in exc.response_events:
+            receipt_id, _payload = _persist_redirect_response(
+                output, registry, args.url, event, redirect_receipt_ids
+            )
+            redirect_receipt_ids.append(receipt_id)
+        attempt_reference = write_attempt(
+            output,
+            requested_url=args.url,
+            request_method="GET",
+            attempted_at=datetime.now(timezone.utc).isoformat(),
+            outcome="blocked",
+            reason=str(exc),
+            redirect_receipt_ids=redirect_receipt_ids,
+            blocked_resources=exc.blocked_resources,
+        )
+        (output / "blocked-navigation.html").write_text(
+            _blocked_report(attempt_reference, redirect_receipt_ids, str(exc)),
+            encoding="utf-8",
+        )
+        print(f"Navigation blocked; attempt_id={attempt_reference.attempt_id}")
+        raise SystemExit(2)
+    except Exception as exc:
+        attempt_reference = write_attempt(
+            output,
+            requested_url=args.url,
+            request_method="GET",
+            attempted_at=datetime.now(timezone.utc).isoformat(),
+            outcome="failed",
+            reason=f"{type(exc).__name__}: {exc}",
+        )
+        print(f"Capture failed; attempt_id={attempt_reference.attempt_id}")
+        raise SystemExit(1)
 
     payload_reference = write_payload(output / "payloads", result.raw_body)
     reconstructed = read_payload(output / "payloads", payload_reference.payload_id)
@@ -536,6 +632,13 @@ async def _main() -> None:
         raise RuntimeError("Stored payload failed byte-for-byte verification")
 
     identity_registry = IdentityRegistry(output)
+    redirect_receipt_ids = []
+    for event in result.redirect_responses:
+        receipt_id, _payload = _persist_redirect_response(
+            output, identity_registry, result.requested_url, event, redirect_receipt_ids
+        )
+        redirect_receipt_ids.append(receipt_id)
+
     site_id = identity_registry.site_id_for_url(result.final_url)
     resource_id = identity_registry.resource_id_for_url(result.final_url, site_id)
     receipt_reference = write_receipt(
@@ -543,6 +646,7 @@ async def _main() -> None:
         site_id=site_id,
         resource_id=resource_id,
         requested_url=result.requested_url,
+        response_request_url=result.final_url,
         final_url=result.final_url,
         redirect_chain=result.redirect_chain,
         request_method=result.request_method,
@@ -558,11 +662,13 @@ async def _main() -> None:
         capture_scope=result.capture_scope,
         capture_agent=result.capture_agent,
         receipt_state="complete",
+        redirect_receipt_ids=redirect_receipt_ids,
     )
 
     (output / "static-text.html").write_text(result.static_text_html, encoding="utf-8")
     (output / "report.html").write_text(
-        _report_html(result.report(), payload_reference, receipt_reference, site_id, resource_id),
+        _report_html(result.report(), payload_reference, receipt_reference, site_id, resource_id,
+                     redirect_receipt_ids),
         encoding="utf-8",
     )
     print(
@@ -570,6 +676,7 @@ async def _main() -> None:
         f"status={result.status}; "
         f"body_bytes={len(result.raw_body)}; "
         f"sha256={result.body_sha256}; "
+        f"redirect_receipts={len(redirect_receipt_ids)}; "
         f"site_id={site_id}; "
         f"resource_id={resource_id}; "
         f"receipt_id={receipt_reference.receipt_id}; "
