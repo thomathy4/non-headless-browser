@@ -76,6 +76,7 @@ def write_receipt(
     site_id: str,
     resource_id: str,
     requested_url: str,
+    response_request_url: str,
     final_url: str,
     redirect_chain: Iterable[str],
     request_method: str,
@@ -93,6 +94,7 @@ def write_receipt(
     receipt_state: str = "complete",
     incomplete_reason: str | None = None,
     receipt_id: str | None = None,
+    redirect_receipt_ids: Iterable[str] = (),
 ) -> ReceiptReference:
     """Write one append-only HTML receipt for one response actually received."""
     if not isinstance(body, bytes):
@@ -140,8 +142,11 @@ def write_receipt(
     redirect_values = list(redirect_chain)
     if not redirect_values:
         raise ValueError("redirect_chain must contain at least the requested URL")
-    if redirect_values[0] != requested_url or redirect_values[-1] != final_url:
-        raise ValueError("redirect_chain endpoints must match requested_url and final_url")
+    if redirect_values[0] != requested_url or redirect_values[-1] != response_request_url or final_url != response_request_url:
+        raise ValueError("redirect_chain must end at response_request_url, which must equal final_url")
+    prior_receipts = list(redirect_receipt_ids)
+    if len(prior_receipts) != len(set(prior_receipts)) or any(not _RECEIPT_ID_RE.fullmatch(item) for item in prior_receipts):
+        raise ValueError("redirect_receipt_ids must be unique valid receipt identities")
 
     media_value = media_type or "Media type was not exposed by the capture interface."
     media_state = "observed" if media_type else "unknown"
@@ -153,8 +158,10 @@ def write_receipt(
         _scalar("site-id", site_id),
         _scalar("resource-id", resource_id),
         _scalar("requested-url", requested_url),
+        _scalar("response-request-url", response_request_url),
         _scalar("final-url", final_url),
         _ordered_list("redirect-chain", redirect_values),
+        *([_ordered_list("redirect-receipt-ids", prior_receipts)] if prior_receipts else []),
         _scalar("request-method", request_method),
         _headers_list("request-headers", request_headers),
         _scalar("received-at", received_at),
