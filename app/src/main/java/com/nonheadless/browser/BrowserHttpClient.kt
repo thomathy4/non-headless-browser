@@ -26,7 +26,8 @@ internal class BrowserHttpClient(
     private val maxRedirects: Int = DEFAULT_MAX_REDIRECTS,
     private val maxResponseBytes: Long = DEFAULT_MAX_RESPONSE_BYTES,
     private val connectTimeoutMillis: Int = DEFAULT_CONNECT_TIMEOUT_MS,
-    private val readTimeoutMillis: Int = DEFAULT_READ_TIMEOUT_MS
+    private val readTimeoutMillis: Int = DEFAULT_READ_TIMEOUT_MS,
+    private val userAgent: String = DEFAULT_USER_AGENT
 ) {
     init {
         require(maxRedirects >= 0)
@@ -53,11 +54,11 @@ internal class BrowserHttpClient(
                 // Ask for identity encoding so the captured entity is not silently
                 // transformed by transparent gzip handling in the HTTP stack.
                 connection.setRequestProperty("Accept-Encoding", "identity")
-                connection.setRequestProperty("User-Agent", "NonHeadlessBrowser/1.0")
+                connection.setRequestProperty("User-Agent", userAgent)
                 val requestHeaders = mapOf(
                     "Accept" to listOf("text/html,application/xhtml+xml,*/*;q=0.8"),
                     "Accept-Encoding" to listOf("identity"),
-                    "User-Agent" to listOf("NonHeadlessBrowser/1.0")
+                    "User-Agent" to listOf(userAgent)
                 )
 
                 val status = connection.responseCode
@@ -147,6 +148,8 @@ internal class BrowserHttpClient(
         const val DEFAULT_MAX_REDIRECTS = 8
         const val DEFAULT_MAX_RESPONSE_BYTES = 8L * 1024L * 1024L
         const val DEFAULT_CONNECT_TIMEOUT_MS = 15_000
+        const val DEFAULT_USER_AGENT =
+            "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36"
         const val DEFAULT_READ_TIMEOUT_MS = 20_000
         private val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)
 
