@@ -18,6 +18,7 @@ _SITE_ID_RE = re.compile(r"^s-[0-9a-f]{32}$")
 _RESOURCE_ID_RE = re.compile(r"^r-[0-9a-f]{32}$")
 _ATTEMPT_ID_RE = re.compile(r"^a-[0-9a-f]{32}$")
 _REPRESENTATION_ID_RE = re.compile(r"^v-[0-9a-f]{32}$")
+_LOCATOR_ID_RE = re.compile(r"^l-[0-9a-f]{32}$")
 _SENSITIVE_HEADER_MARKERS = ("authorization", "cookie", "api-key", "token", "secret", "password")
 
 
@@ -77,6 +78,7 @@ def write_receipt(
     *,
     site_id: str,
     resource_id: str,
+    locator_id: str,
     requested_url: str,
     response_request_url: str,
     final_url: str,
@@ -104,6 +106,8 @@ def write_receipt(
         raise TypeError("receipt body must be bytes")
     if not _SITE_ID_RE.fullmatch(site_id) or not _RESOURCE_ID_RE.fullmatch(resource_id):
         raise PayloadStoreError("Invalid site or resource identity")
+    if not _LOCATOR_ID_RE.fullmatch(locator_id):
+        raise PayloadStoreError("Invalid locator identity")
     if not 100 <= int(response_status) <= 599:
         raise ValueError("response_status must be an HTTP status code")
     if not request_method or not requested_url or not final_url or not body_capture_boundary or not capture_scope or not capture_agent:
@@ -165,6 +169,7 @@ def write_receipt(
         _scalar("record-id", receipt_id),
         _scalar("site-id", site_id),
         _scalar("resource-id", resource_id),
+        _scalar("locator-id", locator_id),
         _scalar("requested-url", requested_url),
         _scalar("response-request-url", response_request_url),
         _scalar("final-url", final_url),
