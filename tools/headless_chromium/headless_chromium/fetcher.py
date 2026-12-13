@@ -12,9 +12,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
-from tools.resource_store.receipt_store import read_payload, write_payload
-
 from html.parser import HTMLParser
+
+from tools.resource_store.receipt_store import read_payload, write_payload
 from playwright.async_api import async_playwright
 
 
@@ -33,23 +33,23 @@ class FetchResult:
     blocked_resources: list[dict[str, str]]
     omissions: list[dict[str, str | None]]
     capture_scope: str
-    raw_sha256: str
-    sanitized_core_sha256: str
-    sanitized_html_sha256: str
+    body_sha256: str
+    static_text_fragment_sha256: str
+    static_text_document_sha256: str
     complete: bool
     mode: str
     javascript_enabled: bool
     rendered_title: str
-    raw_html: str
-    sanitized_html: str
+    decoded_source_html: str
+    static_text_html: str
     raw_body: bytes
 
     def report(self) -> dict:
         result = asdict(self)
         result["raw_body_byte_length"] = len(self.raw_body)
         result["body_capture_boundary"] = "playwright-response-body"
-        result.pop("raw_html")
-        result.pop("sanitized_html")
+        result.pop("decoded_source_html")
+        result.pop("static_text_html")
         result.pop("raw_body")
         return result
 
@@ -194,9 +194,9 @@ class _StaticTextParser(HTMLParser):
             self.parts.append(data)
 
 
-def sanitize_html(
-    raw_html: str,
-    raw_sha256: str,
+def make_static_text_representation(
+    decoded_source_html: str,
+    body_sha256: str,
     source_url: str,
 ) -> tuple[str, str, str, list[dict[str, str | None]]]:
     """Create a text-only HTML derivative using only Python's standard library.
@@ -206,7 +206,7 @@ def sanitize_html(
     and must be retained independently by the byte-preserving payload store.
     """
     parser = _StaticTextParser()
-    parser.feed(raw_html)
+    parser.feed(decoded_source_html)
     parser.close()
     visible_text = "".join(parser.parts)
     visible_text = "\\n".join(line.strip() for line in visible_text.splitlines() if line.strip())
@@ -227,7 +227,7 @@ def sanitize_html(
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="robots" content="noindex,nofollow">'
         f'<meta name="browser:source-url" content="{html.escape(source_url, quote=True)}">'
-        f'<meta name="browser:raw-sha256" content="{html.escape(raw_sha256, quote=True)}">'
+        f'<meta name="browser:raw-sha256" content="{html.escape(body_sha256, quote=True)}">'
         f'<meta name="browser:static-text-sha256" content="{core_hash}">'
         '<title>Static text representation</title></head><body>'
         '<p><strong>Derived text-only representation.</strong> This is not the original response. '
@@ -382,8 +382,8 @@ async def fetch_static(
             if "text/html" not in content_type.lower():
                 raise FetchBlockedError(f"Expected text/html, received {content_type!r}")
             raw_hash = hashlib.sha256(body).hexdigest()
-            raw_html = body.decode("utf-8", errors="replace")
-            sanitized, core_hash, final_hash, omissions = sanitize_html(raw_html, raw_hash, final_url)
+            decoded_source_html = body.decode("utf-8", errors="replace")
+            static_text, fragment_hash, document_hash, omissions = make_static_text_representation(decoded_source_html, raw_hash, final_url)
             status = response.status
             return FetchResult(
                 requested_url=url,
@@ -395,15 +395,15 @@ async def fetch_static(
                 blocked_resources=blocked,
                 omissions=omissions,
                 capture_scope="main_document_only",
-                raw_sha256=raw_hash,
-                sanitized_core_sha256=core_hash,
-                sanitized_html_sha256=final_hash,
+                body_sha256=body_hash,
+                static_text_fragment_sha256=fragment_hash,
+                static_text_document_sha256=document_hash,
                 complete=(200 <= status < 300 and not blocked),
                 mode="static_only",
                 javascript_enabled=False,
                 rendered_title=await page.title(),
-                raw_html=raw_html,
-                sanitized_html=sanitized,
+                decoded_source_html=decoded_source_html,
+                static_text_html=sanitized,
                 raw_body=body,
             )
         finally:
@@ -445,7 +445,7 @@ async def _main() -> None:
     reconstructed = read_payload(output / "payloads", payload_reference.payload_id)
     if reconstructed != result.raw_body:
         raise RuntimeError("Stored payload failed byte-for-byte verification")
-    (output / "static-text.html").write_text(result.sanitized_html, encoding="utf-8")
+    (output / "static-text.html").write_text(result.static_text_html, encoding="utf-8")
     (output / "report.html").write_text(
         _report_html(result.report(), payload_reference),
         encoding="utf-8",
@@ -454,7 +454,7 @@ async def _main() -> None:
         "Capture complete: "
         f"status={result.status}; "
         f"body_bytes={len(result.raw_body)}; "
-        f"sha256={result.raw_sha256}; "
+        f"sha256={result.body_sha256}; "
         f"payload_id={payload_reference.payload_id}"
     )
 
