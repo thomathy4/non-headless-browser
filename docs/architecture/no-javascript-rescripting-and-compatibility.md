@@ -52,19 +52,25 @@ Google changes markup and may return consent, CAPTCHA, regional, or other non-re
 - Use explicit request timeouts, response-size limits, content-type checks and bounded parsing.
 - Preserve the exact received bytes before parsing or normalization.
 
-## Current baseline limitations
+## Current implementation boundary
 
-The existing Android app disables WebView JavaScript and has an HTML Local Web store foundation. Its current navigation path still delegates remote page loading to WebView. The Local Web snapshot writer exists but is not connected to a complete original-response receipt pipeline. This branch does not yet integrate the adapter into the Android UI or claim offline capture.
+The Google Search workflow is now connected to the address bar on branch `work/html-rescripting-google-search`:
 
-## Implementation sequence
+- Plain-text address-bar input is treated as a search query; explicit HTTP(S) addresses continue to navigate as URLs.
+- Direct Google `/search?q=...` navigation and the generated HTML GET search form are routed through `GoogleSearchWorkflow`, not loaded as Google's JavaScript-dependent page.
+- The workflow retrieves the response using `BrowserHttpClient` on a background executor, stores the original response receipt before parsing, and stores the derived HTML page separately.
+- The browser opens that stored HTML representation through its reserved Local Web origin. Search result links remain ordinary HTTP(S) links; selecting one establishes the new domain-lock root.
+- The request uses the browser's current WebView user-agent string. WebView JavaScript remains disabled.
 
-1. Pure Kotlin search URL construction and static HTML result extraction.
-2. Unit tests for encoding, unsafe destinations, duplicate links, script inertness and output escaping.
-3. Browser-owned HTTP client with redirect validation, limits and receipt recording.
-4. Android search UI integration that loads generated HTML only.
-5. Live Google response tests (best-effort, not brittle exact-markup assertions).
-6. Connect receipts and derived representations to Local Web with explicit provenance.
-7. Device installation/runtime tests on Android 14.
+This is the first UI integration, not proof that Google's current live response will always be parseable. Google may return consent, verification, throttling, or changed markup; the adapter must show an honest empty state rather than execute scripts. The integration is GET-only and does not yet provide cookies/session parity, POST forms, or general subresource interception. The physical Android 14 runtime test remains outstanding.
+
+## Remaining implementation sequence
+
+1. Validate the integrated Google flow against live Google responses, including consent/verification and changed markup.
+2. Improve the bounded Google adapter based on actual preserved response receipts; do not add a JavaScript runtime.
+3. Extend browser-owned retrieval to subresources and other supported request types with explicit receipt/provenance handling.
+4. Add cookie/session handling and safe native form support where required.
+5. Test installation, search, result navigation, domain-lock behavior, and Back/Forward on the Android 14 device.
 
 ## Acceptance criteria
 
