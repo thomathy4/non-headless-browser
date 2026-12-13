@@ -18,10 +18,10 @@
 <li>Headless capture CLI integration: retain the Playwright response-body bytes in HTML payload chunks, reconstruct them immediately, and compare the reconstructed bytes byte-for-byte with the received buffer.</li>
 <li>Canonical receipt writer: one append-only HTML receipt per received response, including each redirect response and the final main-document response. Records include ordered request/response headers where exposed, sensitive-header redaction, explicit unknown states, payload link, site/resource IDs, capture boundary, and timestamp.</li>
 <li>Blocked/failed request-attempt records: HTML attempt records link any already-received redirect receipts and document the blocked destination or failure reason.</li>
-<li>Persistent site/resource identity registry: random local IDs mapped from normalized hostname and normalized resource URL through HTML-only mapping records; normalization covers IDNs and IPv4/IPv6 literals.</li>
+<li>Persistent site/resource identity registry: random local IDs mapped from normalized hostname and normalized resource URL through HTML-only mapping records; normalization covers IDNs and IPv4/IPv6 literals; receipt validation enforces redirect-chain receipt links and incomplete-reason fields.</li>
 <li>Offline local retrieval: receipt validation, payload reconstruction, byte-length and SHA-256 verification, exact historical-receipt selection, and latest-receipt selection using timezone-aware timestamps.</li>
 <li>Canonical local HTML navigation: rebuildable per-site and per-resource history indexes link receipts and payload manifests without contacting remote servers.</li>
-<li>End-to-end CI evidence: 14 headless tests and 42 store/schema/identity/receipt/redirect/offline-retrieval tests pass; live example.com capture and byte-for-byte payload reconstruction succeed; nine inert HTML evidence files, including site and resource indexes, are uploaded.</li>
+<li>End-to-end CI evidence: 14 headless tests and 43 store/schema/identity/receipt/redirect/offline-retrieval tests pass; live example.com capture and byte-for-byte payload reconstruction succeed; nine inert HTML evidence files, including site and resource indexes, are uploaded.</li>
 <li>Capture derivative and diagnostic output are separate HTML documents. The derivative is text-only and omits script/style/media/form content; the report is explicitly labelled diagnostic, not a canonical receipt.</li>
 </ul>
 <h2>Not yet implemented</h2>
