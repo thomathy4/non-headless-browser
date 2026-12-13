@@ -57,7 +57,8 @@
 <tbody>
 <tr><th scope="row">record-id</th><td>Exactly one</td><td>Receipt identity.</td></tr>
 <tr><th scope="row">site-id</th><td>Exactly one</td><td>Persistent site identity.</td></tr>
-<tr><th scope="row">resource-id</th><td>Exactly one</td><td>Logical resource identity.</td></tr>
+<tr><th scope="row">resource-id</th><td>Exactly one</td><td>Logical resource identity, independent of URL.</td></tr>
+<tr><th scope="row">locator-id</th><td>Exactly one</td><td>Identity of the exact local locator-association record used for response-request-url.</td></tr>
 <tr><th scope="row">requested-url</th><td>Exactly one</td><td>Exact initial URL submitted by the user or caller for this navigation.</td></tr>
 <tr><th scope="row">response-request-url</th><td>Exactly one</td><td>Exact URL requested for the individual response represented by this receipt. For a non-redirected response, it equals requested-url.</td></tr>
 <tr><th scope="row">final-url</th><td>Exactly one</td><td>URL associated with this individual response. It equals response-request-url; a later redirect or final navigation response receives a separate receipt.</td></tr>
