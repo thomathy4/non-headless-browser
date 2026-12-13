@@ -89,6 +89,7 @@ class LocalRetrievalTests(unittest.TestCase):
         receipt = self.add_receipt(b"verified", "2026-12-13T10:00:00+00:00")
         record = read_receipt(self.root, receipt.receipt_id)
         self.assertEqual(record.fields["resource-id"], self.resource_id)
+        self.assertEqual(record.fields["locator-id"], self.locator_id)
         self.assertTrue(record.payload_link.startswith("../payloads/"))
 
     def test_local_site_and_resource_indexes_are_rebuilt_as_html(self):
