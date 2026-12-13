@@ -36,7 +36,7 @@ This consent applies to the existing project record and the current working bran
 
 ### What is implemented versus intended
 
-The current Android application is an early WebView browser with rendered-DOM snapshot extraction, HTML re-encoding for inspection, JavaScript disabled by default, and a top-level navigation domain lock. A rendered-DOM snapshot is not an original HTTP-response receipt. The current application does not yet provide the persistent HTML receipt system, canonical per-domain local website, persistent identities, complete local storage, or offline local-web navigation described above. Do not describe intended architecture as completed functionality.
+The current Android application is an early WebView browser with JavaScript execution permanently disabled, a top-level navigation domain lock, and an HTML-native Local Web index/storage foundation. The browser does not evaluate page code, expose a JavaScript toggle, extract rendered DOM through script evaluation, preserve script source, or re-encode event handlers. The Local Web foundation is not yet connected to a native resource-receipt capture pipeline. The application does not yet provide the persistent HTML receipt system, complete resource receipt, canonical per-domain local website populated from received resources, or complete offline local-web navigation described above. Do not describe intended architecture as completed functionality.
 
 ## 1. Governing idea
 
@@ -304,21 +304,23 @@ Research-derived lessons:
 
 These sources are research references only. They do not create a product dependency or authorize incorporation of Wayback records. HLP and LWAP remain assistant-used working labels, not existing standards and not independent user-approved requirements.
 
-## 12. Security and execution boundary
+## 12. Strict no-JavaScript boundary
 
-- Remote JavaScript remains disabled by default.
-- Script and event-handler content is represented as inspectable HTML metadata where possible.
-- A browser-controlled Commit / Actions / Events interface may invoke selected, explicitly approved actions through controlled native mechanisms.
-- A site cannot silently promote displayed content into executable authority.
+The user's later explicit correction supersedes the earlier proposal to inspect, preserve, or re-encode scripts and event handlers:
+
+- The application contains no JavaScript implementation, evaluator, interpreter, toggle, or script-preservation/re-encoding feature.
+- WebView JavaScript execution remains explicitly disabled in native configuration and cannot be enabled through the browser UI.
+- The application does not call `evaluateJavascript()` or use page-authored code to inspect or control the browser.
+- Script elements and inline event handlers are not retained as executable or inspectable source by a browser capture pipeline.
+- No JavaScript-to-native bridge is exposed.
 - Local archived HTML is not automatically trusted merely because it is stored locally.
 - The local site's trusted origin and the untrusted remote page origin must remain separate.
-- Do not expose a privileged native bridge to arbitrary remote content.
 - No automatic form submission, purchase, credential use, or other consequential transaction.
 - Browser-generated technical reports remain separate from private user records and are not transmitted externally without separate authorization.
 
 ## 13. Implementation status and staged path
 
-This document records architecture, not completed implementation. The current Android app is an early WebView browser with rendered-DOM snapshot extraction and script/event-handler neutralization. It does not yet implement actual HTML receipt records, persistent HTML site/document identities, one canonical local HTML website per domain, persistent HTML-based local storage organization, offline local navigation, complete resource receipt, temporal resolution, or media reconstruction.
+This document records architecture, not completed implementation. The current Android app is an early WebView browser with JavaScript execution disabled, top-level navigation validation and domain locking, mobile/desktop User-Agent selection, and an HTML-native Local Web index/storage foundation. It does not yet implement actual HTML receipt records, a native capture pipeline for resources actually received, persistent per-domain sites populated with those receipts, complete offline local navigation, temporal resolution, or media reconstruction.
 
 Suggested staged work:
 
@@ -371,3 +373,10 @@ Current stage assessment:
 - Stage 6 (revision/page-set records): snapshot revision history is implemented; dependency page-set records are not.
 
 The feature branch and PR remain isolated from `main`. CI and device verification must be reported separately from source implementation.
+
+
+### Strict no-JavaScript implementation correction — 2026-12-13
+
+The user's explicit requirement is that the Non-Headless Browser contain no JavaScript whatsoever. This correction supersedes the earlier 2026-11-18 and 2026-11-27 implementation descriptions where they proposed or recorded script neutralization, script-source preservation, or rendered-DOM extraction by WebView script evaluation. Those earlier entries remain as historical records of the implementation at the time; they are not current requirements.
+
+The PR #1 working branch was revised to remove the JavaScript UI switch, the WebView `evaluateJavascript()` capture path, the script/event-handler re-encoder and its tests, and the Snapshot HTML UI control. WebView JavaScript execution remains explicitly set to false as a native security setting. The Local Web store is not yet connected to a native receipt-capture pipeline; the removed snapshot feature must not be represented as completed functionality. No original-resource receipt or physical-device behavior is claimed by this correction.
