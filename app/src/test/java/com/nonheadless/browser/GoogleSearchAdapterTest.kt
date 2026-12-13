@@ -74,6 +74,22 @@ class GoogleSearchAdapterTest {
     }
 
     @Test
+    fun reportsGoogleVerificationChallengeWithoutExecutingIt() {
+        val output = adapter.renderResults(
+            query = "test",
+            results = emptyList(),
+            receiptId = "verification-receipt",
+            responseStatusCode = 200,
+            verificationResponse = true
+        )
+        val parsed = org.jsoup.Jsoup.parse(output)
+        assertTrue(parsed.text().contains("automated-traffic verification challenge"))
+        assertTrue(parsed.text().contains("will not execute JavaScript"))
+        assertTrue(parsed.text().contains("HTTP response status: 200"))
+        assertTrue(parsed.select("script, iframe, [onload], [onclick]").isEmpty())
+    }
+
+    @Test
     fun rejectsNonHttpSchemesAndMalformedUris() {
         val html = """
             <a href="javascript:alert(1)"><h3>bad</h3></a>
