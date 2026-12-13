@@ -214,6 +214,8 @@ class IdentityRegistry:
         if not _SITE_ID_RE.fullmatch(site_id):
             raise PayloadStoreError("Invalid site identity in locator")
         canonical_url = _single(parser.fields, "canonical-url")
+        if normalize_resource_url(canonical_url) != canonical_url:
+            raise PayloadStoreError("Resource locator is not canonically normalized")
         if expected_url is not None and canonical_url != expected_url:
             raise PayloadStoreError("Resource locator index collision or tampering")
         relationship = _single(parser.fields, "relationship")
@@ -345,3 +347,13 @@ class IdentityRegistry:
                 records.append(record)
         records.sort(key=lambda item: item["associated_at"])
         return records
+
+
+    def list_resource_ids(self) -> list[str]:
+        """List logical resource identities, including identities without receipts."""
+        identities = []
+        for path in self.resources.glob("r-*.html"):
+            resource_id = path.stem
+            self.read_resource_identity(resource_id)
+            identities.append(resource_id)
+        return sorted(identities)
