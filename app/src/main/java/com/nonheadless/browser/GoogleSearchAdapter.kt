@@ -53,6 +53,14 @@ internal class GoogleSearchAdapter {
     fun renderResults(query: String, results: List<SearchResult>, receiptId: String? = null): String {
         val document = Jsoup.parse("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"></head><body></body></html>")
         document.title("Search results")
+        document.head().appendElement("meta")
+            .attr("name", "translator-id")
+            .attr("content", "google-search-adapter/1")
+        if (receiptId != null) {
+            document.head().appendElement("meta")
+                .attr("name", "source-receipt-id")
+                .attr("content", receiptId)
+        }
         document.body().appendElement("main").apply {
             appendElement("h1").text("Search results")
             appendElement("form")
