@@ -36,7 +36,7 @@ jobs:
         working-directory: tools/headless_chromium
         run: python -m pytest -q
       - name: Run HTML payload-store conformance tests
-        run: python -m unittest discover -s tools/resource_store/tests -t . -v
+        run: python -m pytest -q tools/resource_store/tests
       - name: Capture example.com evidence
         working-directory: tools/headless_chromium
         run: python -m headless_chromium.fetcher https://example.com/ --out artifacts/example-com
