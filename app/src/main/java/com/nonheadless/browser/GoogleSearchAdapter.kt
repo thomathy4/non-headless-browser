@@ -50,7 +50,13 @@ internal class GoogleSearchAdapter {
      * Produces a browser-owned HTML document. The original response must be
      * preserved separately by the receipt layer before this method is called.
      */
-    fun renderResults(query: String, results: List<SearchResult>, receiptId: String? = null): String {
+    fun renderResults(
+        query: String,
+        results: List<SearchResult>,
+        receiptId: String? = null,
+        responseStatusCode: Int? = null,
+        verificationResponse: Boolean = false
+    ): String {
         val document = Jsoup.parse("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"></head><body></body></html>")
         document.title("Search results")
         document.head().appendElement("meta")
@@ -74,8 +80,15 @@ internal class GoogleSearchAdapter {
                 appendElement("p").attr("id", "source-receipt").text("Source receipt: $receiptId")
             }
             if (results.isEmpty()) {
-                appendElement("p").attr("role", "status")
-                    .text("No recognizable search results were found. The response may be a consent, verification, or changed-layout page.")
+                val message = if (verificationResponse) {
+                    "Google returned an automated-traffic verification challenge. This browser will not execute JavaScript or automate CAPTCHA, so it cannot extract results from this response."
+                } else {
+                    "No recognizable search results were found. The response may be a consent page or Google may have changed its markup."
+                }
+                appendElement("p").attr("role", "status").text(message)
+                if (responseStatusCode != null) {
+                    appendElement("p").text("HTTP response status: $responseStatusCode")
+                }
             } else {
                 val list = appendElement("ol")
                 results.forEach { result ->
