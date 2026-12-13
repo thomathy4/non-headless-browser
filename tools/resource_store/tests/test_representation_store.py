@@ -9,7 +9,7 @@ from tools.resource_store.identity_store import IdentityRegistry
 from tools.resource_store.local_retrieval import read_receipt, rebuild_local_indexes
 from tools.resource_store.receipt_store import write_payload, PayloadStoreError
 from tools.resource_store.receipt_writer import write_receipt
-from tools.resource_store.representation_store import allocate_representation_id, write_representation
+from tools.resource_store.representation_store import allocate_representation_id, read_representation, write_representation
 
 
 class RepresentationStoreTests(unittest.TestCase):
@@ -135,3 +135,24 @@ class RepresentationStoreTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_tampered_representation_document_is_rejected(self):
+        html_document = (
+            '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+            '<title>Text-only</title></head><body><pre>safe text</pre></body></html>'
+        )
+        reference = write_representation(
+            self.root,
+            representation_id=self.representation_id,
+            source_receipt_id=self.receipt.receipt_id,
+            source_body_sha256=hashlib.sha256(self.body).hexdigest(),
+            derived_at="2026-12-13T12:01:00+00:00",
+            derivation_method="stdlib-htmlparser-visible-text-v1",
+            representation_kind="text-only",
+            html_document=html_document,
+        )
+        path = Path(reference.document_path)
+        path.write_text(path.read_text(encoding="utf-8").replace("safe text", "tampered"), encoding="utf-8")
+        with self.assertRaises(PayloadStoreError):
+            read_representation(self.root, self.representation_id)
