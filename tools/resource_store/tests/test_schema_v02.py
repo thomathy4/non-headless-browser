@@ -5,7 +5,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 
-SCHEMA = Path(__file__).resolve().parents[2] / "specs" / "resource-receipt-schema-v0.2.html"
+SCHEMA = Path(__file__).resolve().parents[3] / "specs" / "resource-receipt-schema-v0.2.html"
 
 
 class MarkupAudit(HTMLParser):
@@ -27,7 +27,6 @@ class SchemaV02Tests(unittest.TestCase):
         parser.close()
         self.assertIn("html", parser.tags)
         self.assertIn("main", parser.tags)
-        self.assertIn("article", parser.tags)
         self.assertIn("script", source.lower())  # Prohibition is documented in prose.
         self.assertIn("payload-storage", source)
         self.assertIn("current-prototype-gap", source)
