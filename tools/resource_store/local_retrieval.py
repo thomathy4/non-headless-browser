@@ -280,6 +280,8 @@ def rebuild_local_indexes(root: str | Path) -> list[Path]:
                 representation_record = root_path / "representations" / representation_id / "record.html"
                 if not representation_record.is_file():
                     raise PayloadStoreError(f"Missing derived representation record: {representation_id}")
+                from .representation_store import read_representation
+                read_representation(root_path, representation_id)
                 representation_links.append(
                     '<a href="../../representations/' + html.escape(representation_id) +
                     '/record.html">Derived representation ' + html.escape(representation_id) + '</a>'
