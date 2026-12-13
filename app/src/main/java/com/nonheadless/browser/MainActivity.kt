@@ -159,13 +159,11 @@ class MainActivity : AppCompatActivity() {
         }
         btnBack.setOnClickListener {
             if (webView.canGoBack()) {
-                activeSnapshotLabel = null
                 webView.goBack()
             }
         }
         btnForward.setOnClickListener {
             if (webView.canGoForward()) {
-                activeSnapshotLabel = null
                 webView.goForward()
             }
         }
@@ -255,8 +253,7 @@ class MainActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (webView.canGoBack()) {
-                    activeSnapshotLabel = null
-                    webView.goBack()
+                        webView.goBack()
                 } else {
                     isEnabled = false
                     onBackPressedDispatcher.onBackPressed()
