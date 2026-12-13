@@ -13,8 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit, urlunsplit
 
-import bleach
-from bs4 import BeautifulSoup
+from html.parser import HTMLParser
 from playwright.async_api import async_playwright
 
 
@@ -106,110 +105,133 @@ def validate_target(
             raise ValueError(f"Non-public destination address blocked: {address}")
 
 
-_ALLOWED_TAGS = {
-    "a", "article", "aside", "blockquote", "br", "caption", "code", "dd", "details",
-    "div", "dl", "dt", "em", "figcaption", "figure", "h1", "h2", "h3", "h4",
-    "h5", "h6", "hr", "li", "main", "ol", "p", "pre", "section", "small",
-    "span", "strong", "sub", "summary", "sup", "table", "tbody", "td", "th",
-    "thead", "tr", "ul",
+_BLOCKED_CONTENT_TAGS = {
+    "script", "style", "noscript", "iframe", "object", "embed",
+    "svg", "canvas", "video", "audio", "form", "template",
 }
-_ALLOWED_ATTRIBUTES = {
-    "a": {"href", "title"},
-    "td": {"colspan", "rowspan"},
-    "th": {"colspan", "rowspan", "scope"},
-}
+_OMITTED_ELEMENTS = {"img", "source", "track", "link", "input", "button"}
+_BLOCK_BOUNDARIES = {"address", "article", "blockquote", "br", "dd", "div", "dl",
+                     "dt", "h1", "h2", "h3", "h4", "h5", "h6", "li", "ol",
+                     "p", "section", "table", "tr", "ul"}
 
 
-def _remove_active_content(raw_html: str) -> tuple[str, list[dict[str, str | None]]]:
-    """Parse active markup and retain only inert omission metadata, never source code."""
-    soup = BeautifulSoup(raw_html, "html.parser")
-    omissions: list[dict[str, str | None]] = []
+class _StaticTextParser(HTMLParser):
+    """Extract visible text only; never preserve markup or execute active content."""
 
-    for index, script in enumerate(soup.find_all("script"), start=1):
-        source = script.get("src")
-        source_text = script.string or script.get_text()
-        omissions.append({
-            "feature": "external_script" if source else "inline_script",
-            "id": f"script-{index}",
-            "source_url": str(source) if source else None,
-            "sha256": hashlib.sha256(source_text.encode("utf-8")).hexdigest() if source_text else None,
-            "reason": "not executed; source omitted from static output",
-        })
-        script.decompose()
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+        self.omissions: list[dict[str, str | None]] = []
+        self.blocked_stack: list[str] = []
 
-    for element in soup.find_all(True):
-        for attribute, value in list(element.attrs.items()):
-            if attribute.lower().startswith("on"):
-                omissions.append({
-                    "feature": "event_handler",
-                    "id": None,
-                    "source_url": None,
-                    "sha256": hashlib.sha256(str(value).encode("utf-8")).hexdigest(),
-                    "reason": f"removed {element.name}[{attribute}]",
-                })
-                del element.attrs[attribute]
-
-    for tag_name in ("noscript", "style", "form", "iframe", "object", "embed", "svg", "canvas", "video", "audio"):
-        for element in soup.find_all(tag_name):
-            omissions.append({
-                "feature": tag_name,
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        values = dict(attrs)
+        if tag in _BLOCKED_CONTENT_TAGS:
+            feature = "external_script" if tag == "script" and values.get("src") else tag
+            self.omissions.append({
+                "feature": feature,
+                "id": None,
+                "source_url": values.get("src") if tag == "script" else None,
+                "sha256": None,
+                "reason": f"{tag} content omitted from the text-only representation",
+            })
+            self.blocked_stack.append(tag)
+        elif tag in _OMITTED_ELEMENTS:
+            self.omissions.append({
+                "feature": tag,
                 "id": None,
                 "source_url": None,
                 "sha256": None,
-                "reason": f"{tag_name} content omitted by static-only policy",
+                "reason": f"{tag} element omitted from the text-only representation",
             })
-            element.decompose()
 
-    for meta in soup.find_all("meta"):
-        if str(meta.get("http-equiv", "")).lower() == "refresh":
-            omissions.append({
+        for name, _value in attrs:
+            lowered = name.lower()
+            if lowered.startswith("on"):
+                self.omissions.append({
+                    "feature": "event_handler",
+                    "id": None,
+                    "source_url": None,
+                    "sha256": None,
+                    "reason": f"{tag}[{name}] omitted; attribute value not retained",
+                })
+            elif lowered == "style":
+                self.omissions.append({
+                    "feature": "style_attribute",
+                    "id": None,
+                    "source_url": None,
+                    "sha256": None,
+                    "reason": f"{tag}[style] omitted from text-only output",
+                })
+
+        if tag == "meta" and str(values.get("http-equiv", "")).lower() == "refresh":
+            self.omissions.append({
                 "feature": "meta_refresh",
                 "id": None,
                 "source_url": None,
                 "sha256": None,
-                "reason": "automatic navigation removed",
+                "reason": "automatic navigation metadata omitted",
             })
-            meta.decompose()
 
-    return str(soup), omissions
+        if not self.blocked_stack and tag in _BLOCK_BOUNDARIES:
+            self.parts.append("\\n")
+
+    def handle_endtag(self, tag: str) -> None:
+        for index in range(len(self.blocked_stack) - 1, -1, -1):
+            if self.blocked_stack[index] == tag:
+                del self.blocked_stack[index:]
+                break
+        if not self.blocked_stack and tag in _BLOCK_BOUNDARIES:
+            self.parts.append("\\n")
+
+    def handle_data(self, data: str) -> None:
+        if not self.blocked_stack:
+            self.parts.append(data)
 
 
-def sanitize_html(raw_html: str, raw_sha256: str, source_url: str) -> tuple[str, str, str, list[dict[str, str | None]]]:
-    """Create inert HTML and a manifest of omitted behavior; never translate JavaScript."""
-    parsed_html, omissions = _remove_active_content(raw_html)
-    fragment = bleach.clean(
-        parsed_html,
-        tags=_ALLOWED_TAGS,
-        attributes=_ALLOWED_ATTRIBUTES,
-        protocols={"http", "https", "mailto"},
-        strip=True,
-        strip_comments=True,
-    )
+def sanitize_html(
+    raw_html: str,
+    raw_sha256: str,
+    source_url: str,
+) -> tuple[str, str, str, list[dict[str, str | None]]]:
+    """Create a text-only HTML derivative using only Python's standard library.
+
+    Source markup, attributes, scripts, styles, and embedded content are not
+    copied into the derivative. The exact received body remains a separate input
+    and must be retained independently by the byte-preserving payload store.
+    """
+    parser = _StaticTextParser()
+    parser.feed(raw_html)
+    parser.close()
+    visible_text = "".join(parser.parts)
+    visible_text = "\\n".join(line.strip() for line in visible_text.splitlines() if line.strip())
+    fragment = f"<pre>{html.escape(visible_text)}</pre>"
     core_hash = hashlib.sha256(fragment.encode("utf-8")).hexdigest()
-    safe_source = html.escape(source_url, quote=True)
+
     omission_items = "".join(
         "<li>" + html.escape(
-            f"{item['feature']} | {item['reason']} | source={item['source_url'] or 'not recorded'} | sha256={item['sha256'] or 'not available'}"
+            f"{item['feature']} | {item['reason']} | source={item['source_url'] or 'not recorded'}"
         ) + "</li>"
-        for item in omissions
+        for item in parser.omissions
     )
     omission_manifest = (
-        f"<details><summary>Omitted behavior ({len(omissions)} records)</summary>"
+        f"<details><summary>Omitted content and behavior ({len(parser.omissions)} records)</summary>"
         f"<ul>{omission_items}</ul></details>"
     )
     document = (
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
-        "<meta name=\"robots\" content=\"noindex,nofollow\">"
-        f"<meta name=\"browser:source-url\" content=\"{safe_source}\">"
-        f"<meta name=\"browser:raw-sha256\" content=\"{raw_sha256}\">"
-        f"<meta name=\"browser:sanitized-core-sha256\" content=\"{core_hash}\">"
-        "<title>Static preserved representation</title></head><body>"
-        "<p><strong>Derived static representation.</strong> This is not a behavioral "
-        "translation of JavaScript. Active code and behavior are omitted and summarized below.</p>"
+        "<!doctype html><html lang=\\"en\\"><head><meta charset=\\"utf-8\\">"
+        "<meta name=\\"robots\\" content=\\"noindex,nofollow\\">"
+        f"<meta name=\\"browser:source-url\\" content=\\"{html.escape(source_url, quote=True)}\\">"
+        f"<meta name=\\"browser:raw-sha256\\" content=\\"{html.escape(raw_sha256, quote=True)}\\">"
+        f"<meta name=\\"browser:static-text-sha256\\" content=\\"{core_hash}\\">"
+        "<title>Static text representation</title></head><body>"
+        "<p><strong>Derived text-only representation.</strong> This is not the original response. "
+        "Markup, active behavior, attributes, and embedded media are omitted.</p>"
         f"{omission_manifest}{fragment}</body></html>"
     )
     final_hash = hashlib.sha256(document.encode("utf-8")).hexdigest()
-    return document, core_hash, final_hash, omissions
+    return document, core_hash, final_hash, parser.omissions
+
 
 async def fetch_static(
     url: str,
