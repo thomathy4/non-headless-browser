@@ -16,9 +16,9 @@ import java.util.Base64
 /**
  * HTML-native persistence for the browser's own local web.
  *
- * This first vertical slice persists rendered-DOM snapshots as derived representations.
- * It does NOT claim to capture original HTTP response bodies or immutable remote receipts.
- * Every directory entry used by the local web is an HTML document; no database is introduced.
+ * Persists immutable original HTTP resource receipts and derived rendered representations
+ * as HTML documents. Original entity bytes are stored in base64 form inside receipt HTML;
+ * derived HTML revisions remain separately identified. No database is introduced.
  */
 internal class LocalWebStore(private val root: File) {
     data class SavedRepresentation(
