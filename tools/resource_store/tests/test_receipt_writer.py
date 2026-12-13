@@ -129,11 +129,18 @@ if __name__ == "__main__":
 
     def test_redirect_receipt_links_prior_response_receipts(self):
         prior_id = "rc-" + "b" * 32
+        final_url = "https://example.com/final"
+        site_id = self.registry.site_id_for_url(final_url)
+        resource_id = self.registry.resource_id_for_url(final_url, site_id)
+        locator_id = self.registry.locator_for_url(final_url)["locator_id"]
         reference = self.write_one(
+            site_id=site_id,
+            resource_id=resource_id,
+            locator_id=locator_id,
             requested_url="https://example.com/start",
-            response_request_url="https://example.com/final",
-            final_url="https://example.com/final",
-            redirect_chain=["https://example.com/start", "https://example.com/final"],
+            response_request_url=final_url,
+            final_url=final_url,
+            redirect_chain=["https://example.com/start", final_url],
             redirect_receipt_ids=[prior_id],
         )
         source = Path(reference.path).read_text(encoding="utf-8")
