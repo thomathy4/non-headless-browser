@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.time.Instant
 import java.util.UUID
+import java.util.Collections
 
 /**
  * Browser-owned, GET-only HTTP retrieval.
@@ -188,12 +189,17 @@ internal class OriginalResponseReceipt(
     val requestedAt: String,
     val receivedAt: String,
     val statusCode: Int,
-    val requestHeaders: Map<String, List<String>>,
-    val responseHeaders: Map<String, List<String>>,
+    requestHeaders: Map<String, List<String>>,
+    responseHeaders: Map<String, List<String>>,
     val contentType: String?,
-    val redirects: List<RedirectRecord>,
+    redirects: List<RedirectRecord>,
     responseBytes: ByteArray
 ) {
+    val requestHeaders: Map<String, List<String>> = immutableHeaders(requestHeaders)
+    val responseHeaders: Map<String, List<String>> = immutableHeaders(responseHeaders)
+    val redirects: List<RedirectRecord> = Collections.unmodifiableList(
+        redirects.map { it.copy(responseHeaders = immutableHeaders(it.responseHeaders)) }
+    )
     private val storedBytes = responseBytes.copyOf()
     val responseBytes: ByteArray get() = storedBytes.copyOf()
     val byteCount: Int get() = storedBytes.size
@@ -214,4 +220,12 @@ internal class OriginalResponseReceipt(
         }
         return String(storedBytes, charset)
     }
+}
+
+
+private fun immutableHeaders(source: Map<String, List<String>>): Map<String, List<String>> {
+    val copied = source.mapValues { (_, values) ->
+        Collections.unmodifiableList(values.toList())
+    }
+    return Collections.unmodifiableMap(copied)
 }
