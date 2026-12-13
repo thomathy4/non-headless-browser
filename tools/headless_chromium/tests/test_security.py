@@ -160,3 +160,14 @@ def test_text_only_derivative_omits_active_markup_and_hashes_are_stable():
     assert any(item["feature"] == "script" for item in omissions)
     assert any(item["feature"] == "event_handler" for item in omissions)
     assert len(fragment_hash) == len(document_hash) == 64
+
+
+def test_self_closing_script_cannot_leak_script_text_into_derivative():
+    raw = "<h1>safe</h1><script/>secret_code()<p>later text</p>"
+    static_text, _, _, omissions = make_static_text_representation(
+        raw, "0" * 64, "https://example.com/"
+    )
+    assert "safe" in static_text
+    assert "secret_code" not in static_text
+    assert "later text" not in static_text
+    assert any(item["feature"] == "script" for item in omissions)
