@@ -64,6 +64,21 @@
 </ul>
 <p>Artifact: <a href="https://github.com/thomathy4/non-headless-browser/actions/runs/49107010073/artifacts/16672693608">headless-chromium-example-com-evidence</a>. ID <code>16672693608</code>; archive SHA-256 <code>b38f10b9ec61aedfcfb3f94bb6fcb2507c1a19197da7ad95ca2efbf65ed811cb</code>.</p>
 
+
+<h2>Offline retrieval and local-index validation</h2>
+<p>Validated commit: <code>1130460c1af117157202292978b9badab837b752</code>.</p>
+<p>Workflow: <a href="https://github.com/thomathy4/non-headless-browser/actions/runs/49107549153">GitHub Actions run 49107549153</a>. Result: success.</p>
+<ul>
+<li>Headless security/retrieval suite: 14 passed.</li>
+<li>Payload, identity, schema, receipt, redirect, attempt, and offline-retrieval suite: 42 passed.</li>
+<li>Offline retrieval reconstructs the original body from local HTML payload chunks and validates length and SHA-256 without contacting the remote origin.</li>
+<li>Local site and resource-history indexes are generated as HTML and link to receipt and payload records.</li>
+<li>Same-origin redirect testing captures the redirect response as a separate event; blocked cross-origin redirect testing confirms the rejected destination is never requested while retaining the already-received redirect response event.</li>
+<li>Live example.com capture remains HTTP 200, 577 bytes, with byte-for-byte payload reconstruction.</li>
+</ul>
+<p>Live capture identities: site <code>s-6a3d2db22e5c2196fa8e719d7b24fd45</code>; resource <code>r-79fb9b2a2107efad967f98a14fa72e89</code>; receipt <code>rc-c4e2db0be319eb4b804cbbf7c61a71ce</code>; payload <code>p-44213847a7e7e7d79404a08917543454</code>.</p>
+<p>Evidence artifact: <a href="https://github.com/thomathy4/non-headless-browser/actions/runs/49107549153/artifacts/16673331990">headless-chromium-example-com-evidence</a>. Artifact ID <code>16673331990</code>; nine HTML files; archive SHA-256 <code>4d03ade6446c6308ee35fd1d2519b70c345b7d83ef0488cbfebe7cc25919e770</code>.</p>
+
 </main>
 </body>
 </html>
