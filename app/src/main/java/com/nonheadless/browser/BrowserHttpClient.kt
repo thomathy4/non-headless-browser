@@ -35,7 +35,8 @@ internal class BrowserHttpClient(
 
     @Throws(IOException::class)
     fun get(rawUrl: String): OriginalResponseReceipt {
-        var current = validateHttpUri(URI(rawUrl.trim()))
+        val initialUri = validateHttpUri(URI(rawUrl.trim()))
+        var current = initialUri
         val requestedAt = Instant.now()
         val visited = linkedSetOf(current.toASCIIString())
         val redirectHistory = mutableListOf<RedirectRecord>()
@@ -87,7 +88,7 @@ internal class BrowserHttpClient(
                 val contentType = headerValue(headers, "content-type")
                 return OriginalResponseReceipt(
                     receiptId = UUID.randomUUID().toString(),
-                    requestUrl = URI(rawUrl.trim()).toASCIIString(),
+                    requestUrl = initialUri.toASCIIString(),
                     finalUrl = current.toASCIIString(),
                     requestMethod = "GET",
                     requestedAt = requestedAt.toString(),
@@ -158,15 +159,11 @@ internal class BrowserHttpClient(
             if (previous?.scheme.equals("https", ignoreCase = true) && scheme == "http") {
                 throw IOException("HTTPS-to-HTTP redirect downgrade blocked")
             }
-            return URI(
-                scheme,
-                null,
-                normalized.host,
-                normalized.port,
-                normalized.path.ifBlank { "/" },
-                normalized.query,
-                null
-            )
+            val authority = normalized.rawAuthority
+                ?: throw IllegalArgumentException("URL must contain a valid authority")
+            val path = normalized.rawPath.ifBlank { "/" }
+            val query = normalized.rawQuery?.let { "?$it" }.orEmpty()
+            return URI("$scheme://$authority$path$query")
         }
     }
 }
