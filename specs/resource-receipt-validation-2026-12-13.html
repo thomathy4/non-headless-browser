@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Resource receipt and payload-store validation — 2026-12-13</title>
+</head>
+<body>
+<main>
+<h1>Resource receipt and payload-store validation</h1>
+<p>Validation date: 2026-12-13. Repository: <a href="https://github.com/thomathy4/non-headless-browser">thomathy4/non-headless-browser</a>.</p>
+
+<h2>Validated source revision</h2>
+<p>Commit: <code>8bb69be64d62b1c5ed9a4936556b8b5fe1dccc4f</code> on <code>work/headless-chromium-validation</code>.</p>
+<p>Workflow: <a href="https://github.com/thomathy4/non-headless-browser/actions/runs/49106302894">GitHub Actions run 49106302894</a>. Result: success.</p>
+
+<h2>Test results</h2>
+<ul>
+<li>Headless retrieval, security, and live retrieval suite: 12 passed.</li>
+<li>HTML payload-store and schema conformance suite: 11 passed.</li>
+<li>Chromium installation and test execution: successful with Playwright 1.66.0 and pytest 9.2.0.</li>
+<li>Live retrieval of <code>https://example.com/</code>: HTTP 200.</li>
+<li>Page JavaScript execution: disabled.</li>
+</ul>
+
+<h2>Exact payload round-trip</h2>
+<ul>
+<li>Captured response-body length: 577 bytes.</li>
+<li>Capture boundary: <code>playwright-response-body</code>.</li>
+<li>SHA-256: <code>25ddf2c883e0d1958ea971d279a7e4f0fd446724ee3db7db19dadabd4a62e484</code>.</li>
+<li>Payload identity: <code>p-9fe9b47a162d5f3201a52a8cafab47ae</code>.</li>
+<li>The CLI wrote the response bytes as Base64 HTML chunks, reconstructed them from the local HTML manifest/chunk files, and compared the reconstructed bytes byte-for-byte with the received buffer. The command completed successfully.</li>
+</ul>
+
+<h2>Evidence artifact</h2>
+<p>Artifact name: <code>headless-chromium-example-com-evidence</code>.</p>
+<p>Artifact ID: <code>16671999610</code>.</p>
+<p>SHA-256 of artifact archive: <code>d3d4b9de6c8550d028a7536d5c1dbe506fdc572632a50f3c3dc650d0c1bcb1fa</code>.</p>
+<p>Four files were uploaded: a text-only HTML derivative, an HTML diagnostic report, an HTML payload manifest, and an HTML payload chunk. The archive is available until 2026-12-27 unless GitHub retention is changed.</p>
+<p><a href="https://github.com/thomathy4/non-headless-browser/actions/runs/49106302894/artifacts/16671999610">Open or download the evidence artifact</a>.</p>
+
+<h2>Scope and limits</h2>
+<ul>
+<li>This validates the byte-preserving payload writer/reader and the current headless capture path; it does not establish full-site capture.</li>
+<li>The canonical receipt document writer and persistent site/resource identity index are not yet implemented.</li>
+<li>Offline retrieval of complete local sites and Android browser integration remain outstanding.</li>
+<li>DNS validation-to-connection race conditions still require production network-layer egress controls and DNS pinning.</li>
+<li>PR #2 remains closed and unmerged. This validation does not change that repository state.</li>
+</ul>
+</main>
+</body>
+</html>
