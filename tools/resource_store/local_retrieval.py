@@ -164,6 +164,9 @@ def read_receipt(root: str | Path, receipt_id: str, verify_payload: bool = True)
     prior_receipts = parser.lists.get("redirect-receipt-ids", [])
     if len(prior_receipts) != len(set(prior_receipts)) or any(not _ID_PATTERNS["record-id"].fullmatch(item) for item in prior_receipts):
         raise PayloadStoreError("Invalid redirect receipt identities")
+    representations = parser.lists.get("derived-representation-ids", [])
+    if len(representations) != len(set(representations)) or any(not re.fullmatch(r"v-[0-9a-f]{32}", item) for item in representations):
+        raise PayloadStoreError("Invalid derived representation identities")
     if len(prior_receipts) != len(parser.lists["redirect-chain"]) - 1:
         raise PayloadStoreError("Redirect receipt count does not match the preceding redirect responses")
     for prior_id in prior_receipts:
@@ -272,10 +275,20 @@ def rebuild_local_indexes(root: str | Path) -> list[Path]:
                 '/manifest.html">Original payload manifest</a>'
                 if payload_state == "observed" else "<span>Payload not retained</span>"
             )
+            representation_links = []
+            for representation_id in record.lists.get("derived-representation-ids", []):
+                representation_record = root_path / "representations" / representation_id / "record.html"
+                if not representation_record.is_file():
+                    raise PayloadStoreError(f"Missing derived representation record: {representation_id}")
+                representation_links.append(
+                    '<a href="../../representations/' + html.escape(representation_id) +
+                    '/record.html">Derived representation ' + html.escape(representation_id) + '</a>'
+                )
             rows.append(
                 '<li><a href="../../receipts/' + html.escape(record.receipt_id) +
                 '.html">Receipt ' + html.escape(record.receipt_id) + '</a> '
-                + payload_link + ' ' + html.escape(record.fields["received-at"]) + '</li>'
+                + payload_link + ' ' + ' '.join(representation_links) + ' '
+                + html.escape(record.fields["received-at"]) + '</li>'
             )
         document = (
             '<!doctype html><html lang="en"><head><meta charset="utf-8">'
