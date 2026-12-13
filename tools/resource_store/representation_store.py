@@ -5,6 +5,7 @@ import hashlib
 import html
 import re
 import secrets
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
@@ -91,6 +92,7 @@ def write_representation(
     document_digest = hashlib.sha256(document_bytes).hexdigest()
 
     document_dir = Path(root) / "representations" / representation_id
+    document_dir.parent.mkdir(parents=True, exist_ok=True)
     try:
         document_dir.mkdir(parents=True, exist_ok=False)
     except FileExistsError as exc:
