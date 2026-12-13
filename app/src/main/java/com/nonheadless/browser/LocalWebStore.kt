@@ -38,6 +38,9 @@ internal class LocalWebStore(private val root: File) {
      */
     @Synchronized
     fun saveOriginalReceipt(receipt: OriginalResponseReceipt): SavedReceipt {
+        require(receipt.receiptId.matches(Regex("[A-Za-z0-9-]{1,80}"))) {
+            "Receipt ID contains characters that are not valid for a local HTML record name"
+        }
         val source = normalizeHttpUrl(receipt.requestUrl)
         val host = URI(source).host.lowercase()
         val sitesDir = File(root, "sites").apply { mkdirs() }
