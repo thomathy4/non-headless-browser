@@ -38,11 +38,69 @@ class IdentityRegistryTests(unittest.TestCase):
         second = self.registry.resource_id_for_url("https://example.com/page#two")
         self.assertEqual(first, second)
 
-    def test_query_and_path_are_part_of_resource_locator(self):
+    def test_query_and_path_create_distinct_initial_logical_resources(self):
         base = self.registry.resource_id_for_url("https://example.com/page")
         query = self.registry.resource_id_for_url("https://example.com/page?q=1")
         path = self.registry.resource_id_for_url("https://example.com/other")
         self.assertEqual(len({base, query, path}), 3)
+
+    def test_resource_identity_survives_explicit_url_change_and_domain_change(self):
+        resource_id = self.registry.create_resource()
+        self.registry.associate_locator(
+            "https://old.example/item",
+            resource_id,
+            relationship="canonical",
+            evidence="First observed locator supplied with the resource.",
+        )
+        self.registry.associate_locator(
+            "https://new.example/revised-item",
+            resource_id,
+            relationship="alias",
+            evidence="Verified redirect and matching resource provenance.",
+        )
+        self.assertEqual(self.registry.resource_id_for_url("https://new.example/revised-item"), resource_id)
+        locators = self.registry.list_locators(resource_id)
+        self.assertEqual(len(locators), 2)
+        self.assertEqual({item["relationship"] for item in locators}, {"canonical", "alias"})
+        self.assertEqual(len(self.registry.list_resource_ids()), 1)
+
+    def test_unknown_url_gets_new_identity_unless_explicitly_associated(self):
+        first = self.registry.resource_id_for_url("https://example.com/old")
+        second = self.registry.resource_id_for_url("https://example.com/new")
+        self.assertNotEqual(first, second)
+        self.registry.associate_locator(
+            "https://example.com/new",
+            first,
+            relationship="alias",
+            evidence="User-confirmed URL change.",
+        )
+        with self.assertRaises(PayloadStoreError):
+            self.registry.associate_locator(
+                "https://example.com/new",
+                second,
+                relationship="alias",
+                evidence="Conflicting association must not replace the first.",
+            )
+
+    def test_resource_identity_can_have_only_one_canonical_locator(self):
+        resource_id = self.registry.resource_id_for_url("https://example.com/first")
+        with self.assertRaises(PayloadStoreError):
+            self.registry.associate_locator(
+                "https://example.com/second",
+                resource_id,
+                relationship="canonical",
+                evidence="Attempted second canonical locator.",
+            )
+
+    def test_alias_requires_explicit_evidence(self):
+        resource_id = self.registry.resource_id_for_url("https://example.com/first")
+        with self.assertRaises(ValueError):
+            self.registry.associate_locator(
+                "https://example.com/second",
+                resource_id,
+                relationship="alias",
+                evidence="",
+            )
 
     def test_different_hosts_have_different_site_identities(self):
         first = self.registry.site_id_for_url("https://example.com/")
@@ -74,10 +132,10 @@ class IdentityRegistryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             normalize_resource_url("file:///tmp/a")
 
-    def test_identity_records_are_html_and_do_not_contain_executable_markup(self):
+    def test_identity_and_locator_records_are_html_and_inert(self):
         self.registry.resource_id_for_url("https://example.com/a")
         files = list((self.root / "identities").rglob("*.html"))
-        self.assertEqual(len(files), 2)
+        self.assertEqual(len(files), 3)
         for path in files:
             source = path.read_text(encoding="utf-8").lower()
             self.assertIn("<!doctype html>", source)
@@ -91,6 +149,14 @@ class IdentityRegistryTests(unittest.TestCase):
         path.write_text(source.replace("example.com", "evil.example"), encoding="utf-8")
         with self.assertRaises(PayloadStoreError):
             self.registry.site_id_for_url("https://example.com/")
+
+    def test_tampered_locator_mapping_is_rejected(self):
+        self.registry.resource_id_for_url("https://example.com/a")
+        path = next((self.root / "identities" / "locators").glob("*.html"))
+        source = path.read_text(encoding="utf-8")
+        path.write_text(source.replace("/a", "/evil"), encoding="utf-8")
+        with self.assertRaises(PayloadStoreError):
+            self.registry.resource_id_for_url("https://example.com/a")
 
     def test_active_markup_in_identity_mapping_is_rejected(self):
         self.registry.site_id_for_url("https://example.com/")
