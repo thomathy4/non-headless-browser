@@ -1,12 +1,7 @@
 package com.nonheadless.browser
 
 import android.annotation.SuppressLint
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
@@ -19,18 +14,15 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.WebResourceResponse
 import android.widget.Button
-import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ProgressBar
-import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.switchmaterial.SwitchMaterial
-import org.json.JSONTokener
 
 class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
@@ -38,11 +30,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnBack: Button
     private lateinit var btnForward: Button
     private lateinit var btnGo: Button
-    private lateinit var btnCapture: Button
     private lateinit var btnLocalWeb: Button
     private lateinit var switchDomainLock: SwitchMaterial
     private lateinit var switchDesktopUa: SwitchMaterial
-    private lateinit var switchJs: SwitchMaterial
     private lateinit var progressBar: ProgressBar
     private lateinit var tvStatus: TextView
 
@@ -51,7 +41,6 @@ class MainActivity : AppCompatActivity() {
     private var lastHttpUrl = "https://example.com"
     private var activeSnapshotLabel: String? = null
     private var mobileUserAgent = ""
-    private var suppressJsToggleReload = false
     private val desktopUserAgent =
         "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
 
@@ -63,11 +52,9 @@ class MainActivity : AppCompatActivity() {
         btnBack = findViewById(R.id.btnBack)
         btnForward = findViewById(R.id.btnForward)
         btnGo = findViewById(R.id.btnGo)
-        btnCapture = findViewById(R.id.btnCapture)
         btnLocalWeb = findViewById(R.id.btnLocalWeb)
         switchDomainLock = findViewById(R.id.switchDomainLock)
         switchDesktopUa = findViewById(R.id.switchDesktopUa)
-        switchJs = findViewById(R.id.switchJs)
         progressBar = findViewById(R.id.progressBar)
         tvStatus = findViewById(R.id.tvStatus)
         configureWebView()
@@ -157,8 +144,7 @@ class MainActivity : AppCompatActivity() {
                     lastHttpUrl = url
                     etUrl.setText(url)
                     val mode = if (switchDesktopUa.isChecked) "Desktop" else "Mobile"
-                    val js = if (switchJs.isChecked) "JS:On" else "JS:Off"
-                    tvStatus.text = "Active (" + mode + " | " + js + " | " +
+                    tvStatus.text = "Active (" + mode + " | JavaScript disabled | " +
                         (lockedRootHost ?: "unlocked") + "): " + url
                 }
                 updateNavButtons()
@@ -203,13 +189,6 @@ class MainActivity : AppCompatActivity() {
             tvStatus.text = if (enabled) "Desktop User-Agent" else "Mobile User-Agent"
             reloadCurrentPage()
         }
-        switchJs.setOnCheckedChangeListener { _, enabled ->
-            webView.settings.javaScriptEnabled = enabled
-            webView.settings.domStorageEnabled = enabled
-            tvStatus.text = if (enabled) "JavaScript enabled" else "JavaScript disabled"
-            if (!suppressJsToggleReload) reloadCurrentPage()
-        }
-        btnCapture.setOnClickListener { snapshotRenderedHtml() }
         btnLocalWeb.setOnClickListener { openLocalWeb() }
     }
 
@@ -275,113 +254,6 @@ class MainActivity : AppCompatActivity() {
     private fun updateNavButtons() {
         btnBack.isEnabled = webView.canGoBack()
         btnForward.isEnabled = webView.canGoForward()
-    }
-
-    private fun snapshotRenderedHtml() {
-        val current = webView.url
-        if (activeSnapshotLabel != null || (current != null && isLocalWebUrl(Uri.parse(current)))) {
-            tvStatus.text = "Snapshot capture is available from a live remote page, not a Local Web record or preview."
-            Toast.makeText(this, "Open a live remote page to capture a snapshot", Toast.LENGTH_LONG).show()
-            return
-        }
-        tvStatus.text = "Extracting the rendered DOM snapshot..."
-        val sourceUrl = lastHttpUrl
-        webView.evaluateJavascript(
-            "(function(){return document.documentElement ? document.documentElement.outerHTML : '';})()"
-        ) { result ->
-            val html = try {
-                if (result == null) "" else JSONTokener(result).nextValue() as? String ?: ""
-            } catch (_: Exception) { "" }
-            if (html.isBlank()) {
-                tvStatus.text = "Snapshot returned no document HTML"
-                Toast.makeText(this, "No HTML was returned by WebView", Toast.LENGTH_LONG).show()
-                return@evaluateJavascript
-            }
-            showSnapshotDialog(html, HtmlReencoder.reencode(html, sourceUrl), sourceUrl)
-        }
-    }
-
-    private fun showSnapshotDialog(raw: String, neutralized: String, sourceUrl: String) {
-        val pad = (16 * resources.displayMetrics.density).toInt()
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(pad, pad / 2, pad, 0)
-        }
-        val toggle = CheckBox(this).apply {
-            text = "Re-encode scripts and inline event handlers"
-            isChecked = true
-        }
-        val saveLocal = Button(this).apply { text = "Save to Local Web" }
-        val render = Button(this).apply { text = "Render in Browser" }
-        val preview = TextView(this).apply {
-            typeface = Typeface.MONOSPACE
-            textSize = 12f
-            setPadding(0, pad / 2, 0, 0)
-        }
-        val scroll = ScrollView(this).apply { addView(preview) }
-        container.addView(toggle)
-        container.addView(saveLocal)
-        container.addView(render)
-        container.addView(scroll)
-        var dialog: AlertDialog? = null
-        fun chosen(): String = if (toggle.isChecked) neutralized else raw
-        fun label(): String = if (toggle.isChecked) "Script-neutralized HTML" else "Raw HTML"
-        fun refresh() {
-            val html = chosen()
-            dialog?.setTitle(label() + " (" + html.length + " chars)")
-            preview.text = if (html.length > 6000) html.take(6000) + "\\n\\n... [preview truncated]" else html
-            tvStatus.text = "Snapshot prepared: " + html.length + " characters (" + label() + ")"
-        }
-        toggle.setOnCheckedChangeListener { _, _ -> refresh() }
-        saveLocal.setOnClickListener {
-            try {
-                val saved = localWebStore.saveRenderedSnapshot(sourceUrl, neutralized)
-                tvStatus.text = "Saved local representation | site " + saved.siteId.take(8) +
-                    " | document " + saved.documentId.take(8) + " | revision " + saved.revisionId.take(8)
-                Toast.makeText(this, "Saved to Local Web", Toast.LENGTH_LONG).show()
-            } catch (error: Exception) {
-                tvStatus.text = "Local save failed: " + (error.message ?: "unknown error")
-                Toast.makeText(this, "Could not save local representation", Toast.LENGTH_LONG).show()
-            }
-        }
-        render.setOnClickListener {
-            val html = chosen()
-            val mode = label()
-            dialog?.dismiss()
-            renderHtmlInWebView(html, mode, sourceUrl)
-        }
-        dialog = AlertDialog.Builder(this)
-            .setTitle("Script-neutralized HTML (" + neutralized.length + " chars)")
-            .setView(container)
-            .setPositiveButton("Copy HTML") { _, _ ->
-                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                clipboard.setPrimaryClip(ClipData.newPlainText("Rendered DOM snapshot", chosen()))
-                Toast.makeText(this, "Copied " + chosen().length + " characters", Toast.LENGTH_SHORT).show()
-            }
-            .setNeutralButton("Share HTML") { _, _ ->
-                val send = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/html"
-                    putExtra(Intent.EXTRA_SUBJECT, "Rendered DOM snapshot - " + sourceUrl)
-                    putExtra(Intent.EXTRA_TEXT, chosen())
-                }
-                startActivity(Intent.createChooser(send, "Share HTML document"))
-            }
-            .setNegativeButton("Close", null)
-            .create()
-        refresh()
-        dialog.show()
-    }
-
-    @SuppressLint("SetJavaScriptEnabled")
-    private fun renderHtmlInWebView(html: String, label: String, baseUrl: String) {
-        suppressJsToggleReload = true
-        switchJs.isChecked = false
-        suppressJsToggleReload = false
-        webView.settings.javaScriptEnabled = false
-        webView.settings.domStorageEnabled = false
-        activeSnapshotLabel = label + " (" + html.length + " chars)"
-        tvStatus.text = "Rendering " + label + "..."
-        webView.loadDataWithBaseURL(baseUrl, html, "text/html", "UTF-8", baseUrl)
     }
 
     private fun openLocalWeb() {
