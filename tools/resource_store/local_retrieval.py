@@ -4,7 +4,7 @@ from __future__ import annotations
 import html
 import re
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -117,6 +117,8 @@ def read_receipt(root: str | Path, receipt_id: str, verify_payload: bool = True)
 
     if parser.root is None:
         raise PayloadStoreError("Receipt root is missing")
+    if parser.root.get("data-record-kind") != "resource-receipt":
+        raise PayloadStoreError("Receipt record kind mismatch")
     if parser.root.get("data-schema-version") != SCHEMA_VERSION:
         raise PayloadStoreError("Receipt schema version mismatch")
     if parser.root.get("data-record-id") != receipt_id:
@@ -145,6 +147,10 @@ def read_receipt(root: str | Path, receipt_id: str, verify_payload: bool = True)
         raise PayloadStoreError("Response status or body length is outside the valid range")
     if not re.fullmatch(r"[0-9a-f]{64}", fields["body-sha256"]):
         raise PayloadStoreError("Invalid body SHA-256")
+    if "request-headers" not in parser.fields and "request-headers" not in parser.lists:
+        raise PayloadStoreError("Receipt request-headers are missing")
+    if "response-headers" not in parser.fields and "response-headers" not in parser.lists:
+        raise PayloadStoreError("Receipt response-headers are missing")
     if not parser.lists.get("redirect-chain"):
         raise PayloadStoreError("Receipt redirect-chain is missing")
     chain = parser.lists["redirect-chain"]
@@ -153,11 +159,17 @@ def read_receipt(root: str | Path, receipt_id: str, verify_payload: bool = True)
     if chain[-1] != fields["response-request-url"] or fields["final-url"] != fields["response-request-url"]:
         raise PayloadStoreError("Redirect chain does not end at this response URL")
 
+    prior_receipts = parser.lists.get("redirect-receipt-ids", [])
+    if len(prior_receipts) != len(set(prior_receipts)) or any(not _ID_PATTERNS["record-id"].fullmatch(item) for item in prior_receipts):
+        raise PayloadStoreError("Invalid redirect receipt identities")
     payload_state = parser.states.get("payload-id", "observed")
     payload_id = fields["payload-id"]
     if payload_state == "observed":
         if not _ID_PATTERNS["payload-id"].fullmatch(payload_id):
             raise PayloadStoreError("Invalid payload identity")
+        expected_link = f"../payloads/{payload_id}/manifest.html"
+        if parser.links.get("payload-location") != expected_link:
+            raise PayloadStoreError("Payload manifest link does not match payload identity")
         if verify_payload:
             body = read_payload(Path(root) / "payloads", payload_id)
             if len(body) != byte_length:
@@ -199,7 +211,10 @@ def retrieve_resource(
             records.append(record)
     if not records:
         raise FileNotFoundError(f"No local receipt found for resource {resource_id}")
-    records.sort(key=lambda record: record.fields["received-at"], reverse=True)
+    records.sort(
+        key=lambda record: datetime.fromisoformat(record.fields["received-at"].replace("Z", "+00:00")).astimezone(timezone.utc),
+        reverse=True,
+    )
     record = records[0]
     if record.states.get("payload-id", "observed") != "observed":
         raise PayloadStoreError("Selected receipt has no retained payload")
@@ -244,12 +259,16 @@ def rebuild_local_indexes(root: str | Path) -> list[Path]:
         rows = []
         for record in records:
             payload_id = record.fields["payload-id"]
+            payload_state = record.states.get("payload-id", "observed")
+            payload_link = (
+                '<a href="../../payloads/' + html.escape(payload_id) +
+                '/manifest.html">Original payload manifest</a>'
+                if payload_state == "observed" else "<span>Payload not retained</span>"
+            )
             rows.append(
                 '<li><a href="../../receipts/' + html.escape(record.receipt_id) +
                 '.html">Receipt ' + html.escape(record.receipt_id) + '</a> '
-                '<a href="../../payloads/' + html.escape(payload_id) +
-                '/manifest.html">Original payload manifest</a> '
-                + html.escape(record.fields["received-at"]) + '</li>'
+                + payload_link + ' ' + html.escape(record.fields["received-at"]) + '</li>'
             )
         document = (
             '<!doctype html><html lang="en"><head><meta charset="utf-8">'
@@ -271,7 +290,10 @@ def rebuild_local_indexes(root: str | Path) -> list[Path]:
         directory.mkdir(parents=True, exist_ok=True)
         rows = []
         for resource_id, records in sorted(resource_groups.items()):
-            latest = max(records, key=lambda item: item.fields["received-at"])
+            latest = max(
+                records,
+                key=lambda item: datetime.fromisoformat(item.fields["received-at"].replace("Z", "+00:00")).astimezone(timezone.utc),
+            )
             rows.append(
                 '<li><a href="../../resources/' + html.escape(resource_id) +
                 '/index.html">' + html.escape(latest.fields["final-url"]) +
