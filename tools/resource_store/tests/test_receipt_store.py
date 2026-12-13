@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from receipt_store import (
+from tools.resource_store.receipt_store import (
     CHUNK_BYTES,
     PayloadStoreError,
     read_payload,
@@ -57,7 +57,7 @@ class PayloadStoreTests(unittest.TestCase):
         reference = self.round_trip(b"A" * (CHUNK_BYTES + 1))
         chunk = self.root / reference.payload_id / "chunks" / "00000000.html"
         source = chunk.read_text(encoding="utf-8")
-        chunk.write_text(source.replace("QQ==", "Qg==", 1), encoding="utf-8")
+        chunk.write_text(source.replace("QUFB", "QUFC", 1), encoding="utf-8")
         with self.assertRaises(PayloadStoreError):
             read_payload(self.root, reference.payload_id)
 
@@ -75,3 +75,12 @@ class PayloadStoreTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_active_markup_in_chunk_is_rejected(self):
+        reference = self.round_trip(b"Z" * 10)
+        chunk = self.root / reference.payload_id / "chunks" / "00000000.html"
+        source = chunk.read_text(encoding="utf-8")
+        source = source.replace("</article>", "<script>bad()</script></article>")
+        chunk.write_text(source, encoding="utf-8")
+        with self.assertRaises(PayloadStoreError):
+            read_payload(self.root, reference.payload_id)
