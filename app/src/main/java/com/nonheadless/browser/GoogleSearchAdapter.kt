@@ -1,7 +1,6 @@
 package com.nonheadless.browser
 
 import org.jsoup.Jsoup
-import org.jsoup.nodes.Document
 import java.net.URI
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
@@ -72,9 +71,10 @@ internal class GoogleSearchAdapter {
             } else {
                 val list = appendElement("ol")
                 results.forEach { result ->
+                    val destination = normalizeHttpDestination(result.destination) ?: continue
                     val item = list.appendElement("li")
                     item.appendElement("h2").appendElement("a")
-                        .attr("href", result.destination).text(result.title)
+                        .attr("href", destination).text(result.title)
                     if (result.context.isNotBlank()) item.appendElement("p").text(result.context)
                 }
             }
