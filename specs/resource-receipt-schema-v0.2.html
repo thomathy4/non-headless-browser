@@ -50,7 +50,7 @@
 
 <section id="receipt">
 <h2>3. Receipt document contract</h2>
-<p>Each receipt is a standalone UTF-8 HTML document with one root element carrying <code>data-record-kind="resource-receipt"</code> and <code>data-schema-version="0.2.0"</code>. The root carries its record identity. The document has a doctype, a UTF-8 declaration, and no executable content.</p>
+<p>Each receipt is a standalone UTF-8 HTML document with one root element carrying <code>data-record-kind="resource-receipt"</code>, <code>data-schema-version="0.2.0"</code>, and <code>data-record-id</code>. The root identity must equal the single <code>record-id</code> field. The document has a doctype, a UTF-8 declaration, and no executable content.</p>
 <table>
 <thead><tr><th scope="col">Field</th><th scope="col">Cardinality</th><th scope="col">Meaning</th></tr></thead>
 <tbody>
@@ -71,9 +71,11 @@
 <tr><th scope="row">body-capture-boundary</th><td>Exactly one</td><td>Exact receiving interface boundary, e.g. <code>playwright-response-body</code>. It must not claim raw wire bytes unless wire bytes were captured.</td></tr>
 <tr><th scope="row">content-encoding-observation</th><td>Exactly one or unknown</td><td>Observed content-encoding metadata. It does not imply the body bytes are still content-encoded.</td></tr>
 <tr><th scope="row">payload-id</th><td>Exactly one or explicit not-retained</td><td>Identity of the retained payload, or a reasoned not-retained state.</td></tr>
+<tr><th scope="row">payload-location</th><td>Exactly one or explicit not-retained</td><td>Relative local HTML link to the payload manifest, or an explicit not-retained state.</td></tr>
 <tr><th scope="row">capture-scope</th><td>Exactly one</td><td>Actual scope, e.g. main-document-only. Never imply full-site capture from one document.</td></tr>
 <tr><th scope="row">capture-agent</th><td>Exactly one</td><td>Implementation, version, build, and relevant capture-interface version when available.</td></tr>
-<tr><th scope="row">receipt-state</th><td>Exactly one</td><td>Complete or incomplete, with reason and missing facts. Failed attempts without a response use an attempt record instead.</td></tr>
+<tr><th scope="row">receipt-state</th><td>Exactly one</td><td>Complete or incomplete, with reason and missing facts. Complete means the declared capture scope was retained; it does not mean the whole site or every subresource was archived. Failed attempts without a response use an attempt record instead.</td></tr>
+<tr><th scope="row">incomplete-reason</th><td>Optional; required when receipt-state is incomplete</td><td>Plain-text explanation of the missing or unretained facts.</td></tr>
 </tbody>
 </table>
 <p>Every field uses a stable ASCII <code>data-field</code> name. Required scalar fields occur exactly once. Ordered collections use one list element with ordered child entries. A missing fact is represented with <code>data-state="unknown"</code>; redaction uses <code>data-state="redacted"</code>; non-retention uses <code>data-state="not-retained"</code> plus a reason. Empty string, zero, false, unknown, and absent are distinct values.</p>
