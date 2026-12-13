@@ -76,3 +76,23 @@ A passing build alone is insufficient. Acceptance requires:
 - tests for unrecognized/blocked Google responses;
 - successful real-device search, navigation and Back behaviour;
 - honest offline status for uncaptured dependencies.
+
+
+## Browser-owned networking and original receipt implementation
+
+Implementation status on branch `work/html-rescripting-google-search`:
+
+- `BrowserHttpClient` performs GET requests outside WebView and disables automatic redirects.
+- Each redirect is resolved and validated before a subsequent connection is opened. Only HTTP(S) URLs with a valid host and no embedded user credentials are accepted; HTTPS-to-HTTP downgrade redirects and redirect loops are rejected.
+- Connect/read timeouts, a maximum redirect count, and an 8 MiB response-entity cap are enforced. The client requests identity content encoding.
+- The final response entity bytes are copied into an immutable receipt value before any parser is called. The receipt carries request/final URLs, method, request headers set by this client, response status/headers, content type, timestamps, redirect response metadata, byte count and SHA-256.
+- `LocalWebStore.saveOriginalReceipt` writes a standalone HTML receipt under the domain's local site. Original entity bytes are base64-encoded inside that HTML record, allowing byte-for-byte reconstruction without parsing or normalizing them. A receipt file cannot be overwritten through this operation. The domain index links to its receipt index.
+- `OriginalReceiptStoreTest` verifies byte reconstruction, metadata, and refusal to overwrite. `BrowserHttpClientTest` uses deterministic fake connections to test redirects, downgrade rejection, loops, response limits, and defensive byte copies.
+
+### Deliberate limits of this first networking slice
+
+- This is a browser-owned top-level GET path, not yet a replacement for WebView's full subresource loader. CSS, images, fonts, media, form POST, cookies/session state, cache semantics, authentication flows and service-worker behaviour are not yet routed through it.
+- Redirect validation is application-level. DNS resolution pinning, DNS-rebinding defenses, IP-range policy, proxy handling, certificate transparency/pinning, and a complete browser-grade connection security model are not yet implemented. The browser must not describe this slice as a full network firewall.
+- The receipt preserves the HTTP response entity bytes delivered by Android's `HttpURLConnection` API with identity encoding requested; it is not a packet-level capture of TLS records or HTTP framing.
+- Response size is capped at 8 MiB in this first slice. Larger resources are rejected rather than silently truncated.
+- The client is not yet connected to the visible address bar/navigation flow. That integration is the next step after the receipt and redirect tests pass.
