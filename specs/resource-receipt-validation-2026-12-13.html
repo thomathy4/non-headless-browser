@@ -46,6 +46,24 @@
 <li>DNS validation-to-connection race conditions still require production network-layer egress controls and DNS pinning.</li>
 <li>PR #2 remains closed and unmerged. This validation does not change that repository state.</li>
 </ul>
+
+<h2>Integrated receipt and identity validation — later run</h2>
+<p>Validated commit: <code>9d53f9694ca17bd451e810e901e6393b3e3999cd</code>.</p>
+<p>Workflow: <a href="https://github.com/thomathy4/non-headless-browser/actions/runs/49107010073">GitHub Actions run 49107010073</a>. Result: success.</p>
+<ul>
+<li>Headless security/retrieval tests: 13 passed.</li>
+<li>Payload, identity, schema, and receipt tests: 32 passed.</li>
+<li>Live capture: HTTP 200; 577 response-body bytes; page JavaScript disabled.</li>
+<li>Body SHA-256: <code>25ddf2c883e0d1958ea971d279a7e4f0fd446724ee3db7db19dadabd4a62e484</code>.</li>
+<li>Site identity: <code>s-829088980dd54bb49e65072855647cce</code>.</li>
+<li>Resource identity: <code>r-7cd3aa9cab8b8841e2fad9152169abd2</code>.</li>
+<li>Receipt identity: <code>rc-169b26298bdcf4a5b1b451d2c608d71f</code>.</li>
+<li>Payload identity: <code>p-fc9103d9809105a48ce69234ffebb758</code>.</li>
+<li>Payload bytes were reconstructed from the HTML manifest and chunk files and verified byte-for-byte against the captured response buffer.</li>
+<li>Seven HTML files passed the inert-output check: receipt, site mapping, resource mapping, payload manifest, payload chunk, text-only derivative, and diagnostic report.</li>
+</ul>
+<p>Artifact: <a href="https://github.com/thomathy4/non-headless-browser/actions/runs/49107010073/artifacts/16672693608">headless-chromium-example-com-evidence</a>. ID <code>16672693608</code>; archive SHA-256 <code>b38f10b9ec61aedfcfb3f94bb6fcb2507c1a19197da7ad95ca2efbf65ed811cb</code>.</p>
+
 </main>
 </body>
 </html>
