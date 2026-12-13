@@ -4,7 +4,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
-from headless_chromium.fetcher import sanitize_html
+from headless_chromium.fetcher import make_static_text_representation
 
 from headless_chromium.fetcher import (
     FetchBlockedError,
@@ -137,16 +137,16 @@ def test_cross_origin_subresource_is_blocked_and_javascript_stays_off():
     assert result.rendered_title == "fixture"
     assert result.blocked_resources
     assert any("localhost" in item["url"] for item in result.blocked_resources)
-    assert "<script" not in result.sanitized_html.lower()
+    assert "<script" not in result.static_text_html.lower()
     assert result.complete is False
 
 
-def test_sanitizer_removes_active_markup_and_hashes_are_stable():
+def test_text_only_derivative_omits_active_markup_and_hashes_are_stable():
     import hashlib
 
     raw = '<h1>safe</h1><script>alert(1)</script><form action="https://evil.example"><input></form><a href="javascript:alert(1)" onclick="alert(2)">bad</a>'
     raw_hash = hashlib.sha256(raw.encode()).hexdigest()
-    sanitized, core_hash, final_hash, omissions = sanitize_html(raw, raw_hash, "https://example.com/")
+    sanitized, fragment_hash, document_hash, omissions = sanitize_html(raw, raw_hash, "https://example.com/")
     assert "<script" not in sanitized.lower()
     assert "<form" not in sanitized.lower()
     assert "<form" not in sanitized.lower()
