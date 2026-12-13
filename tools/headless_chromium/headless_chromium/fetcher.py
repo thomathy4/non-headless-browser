@@ -179,7 +179,7 @@ class _StaticTextParser(HTMLParser):
             })
 
         if not self.blocked_stack and tag in _BLOCK_BOUNDARIES:
-            self.parts.append("\\n")
+            self.parts.append("\n")
 
     def handle_endtag(self, tag: str) -> None:
         for index in range(len(self.blocked_stack) - 1, -1, -1):
@@ -187,7 +187,7 @@ class _StaticTextParser(HTMLParser):
                 del self.blocked_stack[index:]
                 break
         if not self.blocked_stack and tag in _BLOCK_BOUNDARIES:
-            self.parts.append("\\n")
+            self.parts.append("\n")
 
     def handle_data(self, data: str) -> None:
         if not self.blocked_stack:
@@ -209,7 +209,7 @@ def make_static_text_representation(
     parser.feed(decoded_source_html)
     parser.close()
     visible_text = "".join(parser.parts)
-    visible_text = "\\n".join(line.strip() for line in visible_text.splitlines() if line.strip())
+    visible_text = "\n".join(line.strip() for line in visible_text.splitlines() if line.strip())
     fragment = f"<pre>{html.escape(visible_text)}</pre>"
     core_hash = hashlib.sha256(fragment.encode("utf-8")).hexdigest()
 
