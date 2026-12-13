@@ -55,8 +55,9 @@ jobs:
           files = [path for path in root.rglob("*") if path.is_file()]
           assert files, "capture output is empty"
           assert all(path.suffix.lower() == ".html" for path in files), "non-HTML output found"
-          assert (root / "static-text.html").is_file()
           assert (root / "report.html").is_file()
+          assert list(root.glob("representations/*/document.html")), "derived representation missing"
+          assert list(root.glob("representations/*/record.html")), "representation record missing"
           assert any(path.name == "manifest.html" for path in files)
           assert any(path.parent.name == "chunks" for path in files)
           assert any(path.parent.name == "receipts" for path in files)
