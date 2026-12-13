@@ -38,7 +38,6 @@ class MainActivity : AppCompatActivity() {
     private var lockedRootHost: String? = null
     private val localWebStore by lazy { LocalWebStore(java.io.File(filesDir, "local-web")) }
     private var lastHttpUrl = "https://example.com"
-    private var activeSnapshotLabel: String? = null
     private var mobileUserAgent = ""
     private val desktopUserAgent =
         "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
@@ -109,7 +108,6 @@ class MainActivity : AppCompatActivity() {
                     Toast.makeText(this@MainActivity, "Domain lock blocked: " + host, Toast.LENGTH_SHORT).show()
                     return true
                 }
-                activeSnapshotLabel = null
                 return false
             }
 
@@ -119,8 +117,7 @@ class MainActivity : AppCompatActivity() {
                     updateNavButtons()
                     return
                 }
-                if (activeSnapshotLabel == null && url != null &&
-                    (url.startsWith("https://") || url.startsWith("http://"))) {
+                if (url != null && (url.startsWith("https://") || url.startsWith("http://"))) {
                     lastHttpUrl = url
                     etUrl.setText(url)
                     tvStatus.text = "Loading: " + url
@@ -134,11 +131,7 @@ class MainActivity : AppCompatActivity() {
                     updateNavButtons()
                     return
                 }
-                val snapshot = activeSnapshotLabel
-                if (snapshot != null) {
-                    etUrl.setText(lastHttpUrl)
-                    tvStatus.text = "Viewing " + snapshot + " | Source: " + lastHttpUrl
-                } else if (url != null && url != "about:blank") {
+                if (url != null && url != "about:blank") {
                     lastHttpUrl = url
                     etUrl.setText(url)
                     val mode = if (switchDesktopUa.isChecked) "Desktop" else "Mobile"
@@ -191,9 +184,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun reloadCurrentPage() {
         val current = webView.url
-        if (current != null && isLocalWebUrl(Uri.parse(current))) webView.reload()
-        else if (activeSnapshotLabel != null) navigateTo(lastHttpUrl)
-        else if (current != null) webView.reload()
+        if (current != null) webView.reload()
     }
 
     private fun normalizeUrl(raw: String): String? {
@@ -234,7 +225,6 @@ class MainActivity : AppCompatActivity() {
         }
         val host = extractNormalizedHost(Uri.parse(url)) ?: return
         if (switchDomainLock.isChecked) lockedRootHost = host
-        activeSnapshotLabel = null
         lastHttpUrl = url
         etUrl.setText(url)
         webView.loadUrl(url)
@@ -254,7 +244,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openLocalWeb() {
-        activeSnapshotLabel = "Local Web"
         tvStatus.text = "Opening Local Web..."
         webView.loadUrl("https://local.browser.invalid/index.html")
     }
