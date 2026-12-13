@@ -19,6 +19,7 @@ class LocalRetrievalTests(unittest.TestCase):
         self.url = "https://example.com/document"
         self.site_id = self.registry.site_id_for_url(self.url)
         self.resource_id = self.registry.resource_id_for_url(self.url, self.site_id)
+        self.locator_id = self.registry.locator_for_url(self.url)["locator_id"]
 
     def tearDown(self):
         self.temp.cleanup()
@@ -29,6 +30,7 @@ class LocalRetrievalTests(unittest.TestCase):
             self.root,
             site_id=self.site_id,
             resource_id=self.resource_id,
+            locator_id=self.locator_id,
             requested_url=self.url,
             response_request_url=self.url,
             final_url=self.url,
