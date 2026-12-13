@@ -586,6 +586,7 @@ def _report_html(report: dict, payload_reference, receipt_reference, representat
         f'<p><a href="sites/{site_id}/index.html">Open canonical local site</a></p>'
         f'<p><a href="resources/{resource_id}/index.html">Open local resource history</a></p>'
         f'<p><a href="representations/{representation_reference.representation_id}/document.html">Open text-only derived representation</a></p>'
+        f'<p><a href="representations/{representation_reference.representation_id}/record.html">Open representation provenance record</a></p>'
         f'<ol>{redirect_links}</ol>'
         '<dl>' + "".join(rows) + '</dl></main></body></html>'
     )
