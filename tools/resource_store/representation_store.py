@@ -125,6 +125,7 @@ def write_representation(
         # Keep partial output visible for diagnosis; never overwrite it on retry.
         raise
 
+    read_representation(root, representation_id)
     return RepresentationReference(
         representation_id=representation_id,
         document_path=str(document_dir / "document.html"),
@@ -247,6 +248,10 @@ def read_representation(root: str | Path, representation_id: str) -> Representat
         raise PayloadStoreError("Representation document identity mismatch")
     if document_parser.root.get("data-source-receipt-id") != fields["source-receipt-id"]:
         raise PayloadStoreError("Representation source receipt mismatch")
+    if not re.fullmatch(r"[0-9a-f]{64}", fields["source-body-sha256"]):
+        raise PayloadStoreError("Invalid representation source digest")
+    if not re.fullmatch(r"[0-9a-f]{64}", fields["representation-content-sha256"]):
+        raise PayloadStoreError("Invalid representation content digest")
     expected_meta = {
         "browser:representation-id": representation_id,
         "browser:source-receipt-id": fields["source-receipt-id"],
