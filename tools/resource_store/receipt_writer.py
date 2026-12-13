@@ -17,6 +17,7 @@ _RECEIPT_ID_RE = re.compile(r"^rc-[0-9a-f]{32}$")
 _SITE_ID_RE = re.compile(r"^s-[0-9a-f]{32}$")
 _RESOURCE_ID_RE = re.compile(r"^r-[0-9a-f]{32}$")
 _ATTEMPT_ID_RE = re.compile(r"^a-[0-9a-f]{32}$")
+_REPRESENTATION_ID_RE = re.compile(r"^v-[0-9a-f]{32}$")
 _SENSITIVE_HEADER_MARKERS = ("authorization", "cookie", "api-key", "token", "secret", "password")
 
 
@@ -96,6 +97,7 @@ def write_receipt(
     incomplete_reason: str | None = None,
     receipt_id: str | None = None,
     redirect_receipt_ids: Iterable[str] = (),
+    derived_representation_ids: Iterable[str] = (),
 ) -> ReceiptReference:
     """Write one append-only HTML receipt for one response actually received."""
     if not isinstance(body, bytes):
@@ -150,6 +152,9 @@ def write_receipt(
         raise ValueError("redirect_receipt_ids must be unique valid receipt identities")
     if len(prior_receipts) != len(redirect_values) - 1:
         raise ValueError("one prior redirect receipt is required for each preceding redirect response")
+    representations = list(derived_representation_ids)
+    if len(representations) != len(set(representations)) or any(not _REPRESENTATION_ID_RE.fullmatch(item) for item in representations):
+        raise ValueError("derived_representation_ids must be unique valid representation identities")
 
     media_value = media_type or "Media type was not exposed by the capture interface."
     media_state = "observed" if media_type else "unknown"
@@ -165,6 +170,7 @@ def write_receipt(
         _scalar("final-url", final_url),
         _ordered_list("redirect-chain", redirect_values),
         *([_ordered_list("redirect-receipt-ids", prior_receipts)] if prior_receipts else []),
+        *([_ordered_list("derived-representation-ids", representations)] if representations else []),
         _scalar("request-method", request_method),
         _headers_list("request-headers", request_headers),
         _scalar("received-at", received_at),
