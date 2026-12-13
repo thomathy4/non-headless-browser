@@ -132,6 +132,8 @@ def read_receipt(root: str | Path, receipt_id: str, verify_payload: bool = True)
             raise PayloadStoreError(f"Invalid {field}")
     if fields["receipt-state"] not in {"complete", "incomplete"}:
         raise PayloadStoreError("Invalid receipt state")
+    if fields["receipt-state"] == "incomplete" and len(parser.fields.get("incomplete-reason", [])) != 1:
+        raise PayloadStoreError("Incomplete receipts require one incomplete-reason field")
     try:
         received_at = datetime.fromisoformat(fields["received-at"].replace("Z", "+00:00"))
     except ValueError as exc:
@@ -162,6 +164,11 @@ def read_receipt(root: str | Path, receipt_id: str, verify_payload: bool = True)
     prior_receipts = parser.lists.get("redirect-receipt-ids", [])
     if len(prior_receipts) != len(set(prior_receipts)) or any(not _ID_PATTERNS["record-id"].fullmatch(item) for item in prior_receipts):
         raise PayloadStoreError("Invalid redirect receipt identities")
+    if len(prior_receipts) != len(parser.lists["redirect-chain"]) - 1:
+        raise PayloadStoreError("Redirect receipt count does not match the preceding redirect responses")
+    for prior_id in prior_receipts:
+        if not (Path(root) / "receipts" / f"{prior_id}.html").is_file():
+            raise PayloadStoreError(f"Missing preceding redirect receipt: {prior_id}")
     payload_state = parser.states.get("payload-id", "observed")
     payload_id = fields["payload-id"]
     if payload_state == "observed":
