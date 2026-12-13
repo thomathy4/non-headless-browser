@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Resource Receipt Record — HTML Schema 0.2.0</title>
+</head>
+<body>
+<main>
+<header>
+  <h1>Resource Receipt Record</h1>
+  <p>HTML-native schema, version 0.2.0</p>
+  <p><strong>Status:</strong> Engineering contract for implementation and conformance testing. It is not a claim that the current prototype already conforms.</p>
+  <p><strong>Supersedes:</strong> version 0.1.0. The earlier document remains a historical draft.</p>
+</header>
+
+<section id="purpose">
+<h2>1. Purpose and invariants</h2>
+<p>A resource receipt records one response actually received at a stated capture boundary. A URL, rendered page, later response, or reconstruction is not evidence of an earlier receipt.</p>
+<ol>
+<li>One receipt represents one received response event. A blocked request with no response is an access-attempt event, not a resource receipt.</li>
+<li>Receipts are append-only. A correction, later observation, or new receipt is a new linked record; an existing receipt is never rewritten.</li>
+<li>Received body bytes, receipt facts, rendered snapshots, and derived representations have distinct identities and remain distinguishable.</li>
+<li>Unknown, unavailable, redacted, and not-retained values are explicit states, never guesses.</li>
+<li>Logical identities are independent of URLs, content digests, presentation, and physical storage paths.</li>
+<li>Canonical records, indexes, payload manifests, and payload chunks are HTML documents. JSON sidecars, databases, JavaScript, and external schema libraries are not part of this storage contract.</li>
+<li>Every body digest and byte length applies to one explicitly named byte sequence at one explicitly named capture boundary.</li>
+<li>Local identifiers and records are never transmitted to the remote origin as part of ordinary retrieval.</li>
+</ol>
+<p>HTML does not itself enforce immutability, access control, or durable storage. The implementation must enforce create-only receipt writes, detect collisions, verify references and payloads, and report storage failures.</p>
+</section>
+
+<section id="identities">
+<h2>2. Identity and locator model</h2>
+<dl>
+<dt>Site identity</dt><dd>A persistent local identity for a canonical domain entry. It is assigned once to a normalized hostname; scheme and observed port remain locator facts and do not silently create a new site.</dd>
+<dt>Resource identity</dt><dd>A persistent local identity for one logical resource. It is not a URL or content hash. Repeated receipts for the same known resource share this identity.</dd>
+<dt>Receipt identity</dt><dd>A unique identity for one response-receipt event. Identical bytes received again create a new receipt identity.</dd>
+<dt>Payload identity</dt><dd>A unique identity for one retained exact body-byte sequence and its ordered HTML chunk documents.</dd>
+<dt>Representation identity</dt><dd>A unique identity for a rendered snapshot or derivative. It never replaces the receipt or payload identity.</dd>
+<dt>Attempt identity</dt><dd>A unique identity for a request attempt that did not yield a response receipt, such as a policy-blocked or transport-failed attempt.</dd>
+<dt>Locator</dt><dd>An observed URL or local path associated with an identity. Locators can change or accumulate without changing the identity.</dd>
+</dl>
+<h3>2.1 Identifier allocation</h3>
+<p>Identifiers use a type prefix and 128 bits from the operating system's cryptographically secure random source, encoded as 32 lowercase hexadecimal characters. Prefixes are <code>s-</code> (site), <code>r-</code> (resource), <code>rc-</code> (receipt), <code>p-</code> (payload), <code>v-</code> (representation), and <code>a-</code> (attempt). Before creation, the writer checks the local identity index for collision; on collision it generates a new identifier. IDs are not derived from URLs or body digests.</p>
+<p>The normalized hostname is stored as an observed site locator. IDNA ASCII normalization, lowercase conversion, and removal of one terminal DNS dot are used for hostname comparison. No public-suffix inference or third-party domain database is required. A site may have multiple schemes, ports, and URL aliases.</p>
+<h3>2.2 Resource association</h3>
+<p>The writer reuses a resource identity only when the local resource index already associates the observed locator with that resource, or when an explicit local association has been made. It does not merge resources merely because their bytes or titles match. A changed URL is recorded as an additional locator or explicit alias; uncertain relationships remain separate.</p>
+</section>
+
+<section id="receipt">
+<h2>3. Receipt document contract</h2>
+<p>Each receipt is a standalone UTF-8 HTML document with one root element carrying <code>data-record-kind="resource-receipt"</code> and <code>data-schema-version="0.2.0"</code>. The root carries its record identity. The document has a doctype, a UTF-8 declaration, and no executable content.</p>
+<table>
+<thead><tr><th scope="col">Field</th><th scope="col">Cardinality</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr><th scope="row">record-id</th><td>Exactly one</td><td>Receipt identity.</td></tr>
+<tr><th scope="row">site-id</th><td>Exactly one</td><td>Persistent site identity.</td></tr>
+<tr><th scope="row">resource-id</th><td>Exactly one</td><td>Logical resource identity.</td></tr>
+<tr><th scope="row">requested-url</th><td>Exactly one</td><td>Exact URL submitted to the receiving interface.</td></tr>
+<tr><th scope="row">final-url</th><td>Exactly one</td><td>URL associated with the response whose body was received.</td></tr>
+<tr><th scope="row">redirect-chain</th><td>One ordered list</td><td>Requested URL followed by each redirect destination actually followed. A non-redirected request has one entry.</td></tr>
+<tr><th scope="row">request-method</th><td>Exactly one</td><td>Method actually used.</td></tr>
+<tr><th scope="row">request-headers</th><td>One ordered list or explicit unknown</td><td>Header name/value observations exposed by the receiving interface. Sensitive values may be redacted, but redaction must be explicit.</td></tr>
+<tr><th scope="row">received-at</th><td>Exactly one</td><td>UTC timestamp observed after the body-read operation completed, ISO 8601 with Z offset.</td></tr>
+<tr><th scope="row">response-status</th><td>Exactly one</td><td>HTTP status exposed by the receiving interface.</td></tr>
+<tr><th scope="row">response-headers</th><td>One ordered list or explicit unknown</td><td>Header name/value observations, preserving repeated entries and order where exposed by the interface.</td></tr>
+<tr><th scope="row">media-type</th><td>Exactly one</td><td>Observed media type, or explicit unknown.</td></tr>
+<tr><th scope="row">body-byte-length</th><td>Exactly one</td><td>Length in bytes of the exact body sequence represented by the digest. Zero is valid.</td></tr>
+<tr><th scope="row">body-sha256</th><td>Exactly one</td><td>Lowercase hexadecimal SHA-256 of that exact byte sequence.</td></tr>
+<tr><th scope="row">body-capture-boundary</th><td>Exactly one</td><td>Exact receiving interface boundary, e.g. <code>playwright-response-body</code>. It must not claim raw wire bytes unless wire bytes were captured.</td></tr>
+<tr><th scope="row">content-encoding-observation</th><td>Exactly one or unknown</td><td>Observed content-encoding metadata. It does not imply the body bytes are still content-encoded.</td></tr>
+<tr><th scope="row">payload-id</th><td>Exactly one or explicit not-retained</td><td>Identity of the retained payload, or a reasoned not-retained state.</td></tr>
+<tr><th scope="row">capture-scope</th><td>Exactly one</td><td>Actual scope, e.g. main-document-only. Never imply full-site capture from one document.</td></tr>
+<tr><th scope="row">capture-agent</th><td>Exactly one</td><td>Implementation, version, build, and relevant capture-interface version when available.</td></tr>
+<tr><th scope="row">receipt-state</th><td>Exactly one</td><td>Complete or incomplete, with reason and missing facts. Failed attempts without a response use an attempt record instead.</td></tr>
+</tbody>
+</table>
+<p>Every field uses a stable ASCII <code>data-field</code> name. Required scalar fields occur exactly once. Ordered collections use one list element with ordered child entries. A missing fact is represented with <code>data-state="unknown"</code>; redaction uses <code>data-state="redacted"</code>; non-retention uses <code>data-state="not-retained"</code> plus a reason. Empty string, zero, false, unknown, and absent are distinct values.</p>
+</section>
+
+<section id="capture-boundary">
+<h2>4. Capture boundary and byte meaning</h2>
+<p>The receipt records bytes as returned by the named receiving interface. For the current Playwright prototype, the boundary is named <code>playwright-response-body</code> and means the byte array returned by the Playwright response-body API. It is not a packet capture, TLS record capture, or guarantee of the exact compressed octets transmitted on the wire.</p>
+<p>The writer hashes and retains the byte array before character decoding, HTML parsing, sanitization, or rendering. Decoding may be performed later to create a separate representation. If the interface transforms content before exposing it, that limitation is recorded rather than concealed.</p>
+<p>Request and response header collections preserve repeated entries only to the extent the receiving interface exposes them. The record names the interface and records any known loss of fidelity. Header maps that collapse duplicate fields must not be described as a complete ordered header capture.</p>
+</section>
+
+<section id="payload-storage">
+<h2>5. Exact payload storage as HTML</h2>
+<p>Retained body bytes are stored as Base64 text in separate HTML payload-chunk documents. This is an encoding of the original bytes, not a claim that the Base64 text itself was received from the server.</p>
+<ol>
+<li>Split the byte sequence into consecutive chunks of at most 49,152 decoded bytes (48 KiB).</li>
+<li>Every non-final chunk contains exactly 49,152 decoded bytes. The final chunk contains the remaining bytes. An empty payload has zero chunks and has length zero with the SHA-256 of the empty byte sequence.</li>
+<li>Encode each chunk using standard Base64 alphabet with padding and no whitespace or line wrapping.</li>
+<li>Chunk indexes are zero-based non-negative integers. The manifest lists every chunk in ascending contiguous order beginning at zero.</li>
+<li>Each chunk document is standalone UTF-8 HTML with <code>data-record-kind="payload-chunk"</code>, <code>data-schema-version="0.2.0"</code>, <code>data-payload-id</code>, <code>data-chunk-index</code>, <code>data-encoding="base64"</code>, and one <code>pre</code> element whose text content is only the Base64 data.</li>
+<li>To reconstruct, decode each chunk and concatenate decoded bytes in manifest order. Verify total byte length and SHA-256 against the receipt before exposing the payload as verified.</li>
+</ol>
+<p>Chunk boundaries are storage boundaries, not resource boundaries. A payload manifest is an HTML document linking the chunk documents and recording count, total decoded byte length, and SHA-256. If bytes are not retained, the receipt records the reason and must not claim offline availability.</p>
+</section>
+
+<section id="html-and-identifiers">
+<h2>6. HTML serialization and local paths</h2>
+<p>Canonical record files use UTF-8 without a byte-order mark, LF line endings, a doctype, and a UTF-8 meta declaration. Text and attribute values are escaped using HTML rules. Field names, identity prefixes, and chunk indexes are canonical and case-sensitive as specified. Records contain no script elements, event-handler attributes, executable URLs, or active embedded content.</p>
+<p>Suggested local layout (the writer may choose a different physical layout without changing IDs):</p>
+<pre><code>sites/s-&lt;id&gt;/index.html
+sites/s-&lt;id&gt;/resources/r-&lt;id&gt;/index.html
+receipts/rc-&lt;id&gt;.html
+payloads/p-&lt;id&gt;/manifest.html
+payloads/p-&lt;id&gt;/chunks/00000000.html
+representations/v-&lt;id&gt;.html
+attempts/a-&lt;id&gt;.html
+indexes/identity-index.html</code></pre>
+<p>Local links are relative HTML links. The site entry page is the canonical local website entry point for that site identity. Moving files changes storage locations and links as needed, not logical identities. A missing local file is reported as unavailable; retrieval does not silently substitute a live remote URL.</p>
+</section>
+
+<section id="representations">
+<h2>7. Snapshots and derived representations</h2>
+<p>A rendered snapshot or derivative is a separate HTML record with its own representation identity, creation time, media type, byte length, and digest. It links to one or more source receipt identities and records the transformation name, implementation version, and known parameters.</p>
+<ul>
+<li><strong>Received payload:</strong> exact bytes exposed at the stated capture boundary.</li>
+<li><strong>Receipt:</strong> observed request/response facts and payload reference.</li>
+<li><strong>Rendered snapshot:</strong> a view or DOM state produced by a browser; not the original response body.</li>
+<li><strong>Derived representation:</strong> sanitized, rewritten, reconstructed, or otherwise transformed content.</li>
+<li><strong>Correction or later observation:</strong> a new record linked to the earlier record; never an in-place edit.</li>
+</ul>
+<p>A derivative may omit or alter material. Its own manifest must describe those omissions or transformations. It cannot inherit the original payload's digest.</p>
+</section>
+
+<section id="attempts-and-history">
+<h2>8. Attempts, relationships, and history</h2>
+<p>A request that is blocked before a response, fails DNS/TLS/transport, or is denied by policy is recorded as an attempt if attempt logging is enabled. An attempt record has its own identity, requested locator, method, timestamp, outcome, policy or error reason, and any observed redirect/request facts. It must not be labelled a received resource or assigned a response-body digest when no body was received.</p>
+<p>Records may link to referring resources, prior receipts, related media, explicit aliases, and derived representations. Preserve referring link text and context when actually captured. Do not infer missing subresources or historical versions.</p>
+<p>Each site has one canonical local HTML entry point connecting its site identity, resources, receipts, payloads, representations, indexes, and history. Local navigation uses retained local records and remains independent of the origin server. A missing resource is visibly missing, not silently fetched again.</p>
+</section>
+
+<section id="integrity">
+<h2>9. Integrity, append-only behavior, and validation</h2>
+<ol>
+<li>Parse the HTML using a bounded, non-executing parser and validate the doctype, UTF-8 encoding, schema version, record kind, and required field cardinality.</li>
+<li>Reject executable content, script elements, event-handler attributes, executable URL schemes, and unexpected active elements in canonical records.</li>
+<li>Verify identifier syntax and uniqueness; verify that every referenced site, resource, payload, receipt, and representation exists or is explicitly marked unavailable.</li>
+<li>Reconstruct payload bytes from the manifest and ordered chunks; verify chunk indexes, decoded lengths, total byte length, and SHA-256.</li>
+<li>Verify every derivative's independent identity and digest and its source-receipt links.</li>
+<li>Use create-only writes for receipts, payload chunks, and historical records. A duplicate identifier or existing target path is a hard error, not permission to overwrite.</li>
+<li>On read, report corruption, missing chunks, invalid links, and unavailable payloads distinctly. Never silently repair or replace evidence.</li>
+<li>Keep mutable navigation indexes separate from immutable receipt and payload records. Index rebuilds must not alter historical records.</li>
+</ol>
+<p>These controls detect accidental changes and implementation errors; they do not make ordinary local storage cryptographically immutable. Stronger tamper evidence, if later required, must be specified separately.</p>
+</section>
+
+<section id="conformance">
+<h2>10. Minimum conformance tests</h2>
+<ul>
+<li>Round-trip arbitrary bytes, including invalid UTF-8, null bytes, and all byte values, through Base64 HTML chunks without changing a single byte.</li>
+<li>Verify the empty-payload case, exact chunk-boundary case, and multi-chunk case.</li>
+<li>Detect altered Base64 text, missing chunks, duplicate indexes, gaps, reordered chunks, incorrect lengths, and incorrect digests.</li>
+<li>Verify repeated receipts receive distinct receipt IDs while retaining a shared resource ID when the local association is known.</li>
+<li>Verify equal payload digests do not automatically merge resource identities.</li>
+<li>Verify URL aliases do not rewrite existing receipt facts.</li>
+<li>Verify create-only writes reject collisions and existing receipt paths.</li>
+<li>Verify a derivative cannot claim the source payload's identity or digest by inheritance.</li>
+<li>Verify canonical files contain no JavaScript or active event behavior and require no JSON sidecar or database.</li>
+<li>Verify a local resource opens with the origin unavailable and that a missing resource is reported without a network fallback.</li>
+</ul>
+</section>
+
+<section id="current-prototype-gap">
+<h2>11. Current prototype gap — explicitly not yet conformant</h2>
+<p>The existing headless prototype is a retrieval/security experiment, not the receipt store. It currently writes a decoded text file for the raw HTML view and a JSON diagnostic report. The decoded text file is not a byte-exact payload archive for arbitrary input, and the JSON report is not a canonical receipt under this contract. The prototype's Playwright response-body digest is evidence about the returned byte array, but the byte array is not yet retained in the required Base64 HTML payload chunks.</p>
+<p>Conformance requires a new byte-preserving writer, HTML receipt/manifest/chunk generation, a non-executing reader/validator, and tests. Existing raw and sanitized outputs must remain labelled as prototype outputs and must not be retroactively described as canonical receipts.</p>
+</section>
+
+<section id="limits">
+<h2>12. Limits</h2>
+<ul>
+<li>This schema is not a complete HTTP implementation, full-site archive guarantee, or wire-level packet capture.</li>
+<li>It does not imply that authentication state, subresources, dynamic server content, or browser-private data were captured.</li>
+<li>It does not prescribe universal retention of every media type; it does prescribe honest retained/not-retained reporting.</li>
+<li>HTML does not itself provide encryption, access control, or cryptographic immutability.</li>
+<li>It does not depend on third-party archives or external services.</li>
+<li>It does not execute, translate, or reproduce JavaScript behavior. No JavaScript is permitted in canonical local records, indexes, payloads, or representations.</li>
+</ul>
+</section>
+
+<footer>
+<p>Schema version: 0.2.0. Format: HTML. Canonical storage dependencies: none. JavaScript: prohibited.</p>
+</footer>
+</main>
+</body>
+</html>
