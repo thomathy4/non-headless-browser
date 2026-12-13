@@ -27,6 +27,7 @@ class ReceiptWriterTests(unittest.TestCase):
             "site_id": self.site_id,
             "resource_id": self.resource_id,
             "requested_url": "https://example.com/",
+            "response_request_url": "https://example.com/",
             "final_url": "https://example.com/",
             "redirect_chain": ["https://example.com/"],
             "request_method": "GET",
@@ -122,3 +123,19 @@ class ReceiptWriterTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_redirect_receipt_links_prior_response_receipts(self):
+        prior_id = "rc-" + "b" * 32
+        reference = self.write_one(
+            requested_url="https://example.com/start",
+            response_request_url="https://example.com/final",
+            final_url="https://example.com/final",
+            redirect_chain=["https://example.com/start", "https://example.com/final"],
+            redirect_receipt_ids=[prior_id],
+        )
+        source = Path(reference.path).read_text(encoding="utf-8")
+        self.assertIn('data-field="response-request-url"', source)
+        self.assertIn("https://example.com/final", source)
+        self.assertIn('data-field="redirect-receipt-ids"', source)
+        self.assertIn(prior_id, source)
