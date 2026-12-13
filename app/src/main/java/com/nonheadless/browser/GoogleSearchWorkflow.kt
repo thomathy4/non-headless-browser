@@ -32,8 +32,20 @@ internal class GoogleSearchWorkflow(
             ?.trim()
             ?.let { it.equals("text/html", true) || it.equals("application/xhtml+xml", true) }
             ?: false
-        val results = if (isHtml) adapter.extractResults(receipt.htmlText()) else emptyList()
-        val generatedHtml = adapter.renderResults(query, results, receipt.receiptId)
+        val sourceHtml = if (isHtml) receipt.htmlText() else ""
+        val results = if (isHtml) adapter.extractResults(sourceHtml) else emptyList()
+        val normalizedSource = sourceHtml.lowercase()
+        val verificationResponse =
+            receipt.finalUrl.contains("/sorry/", ignoreCase = true) ||
+                normalizedSource.contains("our systems have detected unusual traffic") ||
+                normalizedSource.contains("recaptcha")
+        val generatedHtml = adapter.renderResults(
+            query = query,
+            results = results,
+            receiptId = receipt.receiptId,
+            responseStatusCode = receipt.statusCode,
+            verificationResponse = verificationResponse
+        )
 
         // This is a derived representation, stored separately from the receipt.
         val savedRepresentation = localWebStore.saveRenderedSnapshot(
