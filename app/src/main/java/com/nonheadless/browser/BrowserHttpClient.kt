@@ -52,6 +52,11 @@ internal class BrowserHttpClient(
                 // transformed by transparent gzip handling in the HTTP stack.
                 connection.setRequestProperty("Accept-Encoding", "identity")
                 connection.setRequestProperty("User-Agent", "NonHeadlessBrowser/1.0")
+                val requestHeaders = mapOf(
+                    "Accept" to listOf("text/html,application/xhtml+xml,*/*;q=0.8"),
+                    "Accept-Encoding" to listOf("identity"),
+                    "User-Agent" to listOf("NonHeadlessBrowser/1.0")
+                )
 
                 val status = connection.responseCode
                 val headers = responseHeaders(connection)
@@ -88,6 +93,7 @@ internal class BrowserHttpClient(
                     requestedAt = requestedAt.toString(),
                     receivedAt = receivedAt.toString(),
                     statusCode = status,
+                    requestHeaders = requestHeaders,
                     responseHeaders = headers,
                     contentType = contentType,
                     redirects = redirectHistory.toList(),
@@ -157,8 +163,8 @@ internal class BrowserHttpClient(
                 null,
                 normalized.host,
                 normalized.port,
-                normalized.rawPath.ifBlank { "/" },
-                normalized.rawQuery,
+                normalized.path.ifBlank { "/" },
+                normalized.query,
                 null
             )
         }
@@ -185,6 +191,7 @@ internal class OriginalResponseReceipt(
     val requestedAt: String,
     val receivedAt: String,
     val statusCode: Int,
+    val requestHeaders: Map<String, List<String>>,
     val responseHeaders: Map<String, List<String>>,
     val contentType: String?,
     val redirects: List<RedirectRecord>,
