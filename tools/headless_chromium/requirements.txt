@@ -1,0 +1,3 @@
+# Headless Chromium validation prototype; pinned direct dependencies.
+playwright==1.66.0
+pytest==9.2.0
