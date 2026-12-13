@@ -250,23 +250,51 @@ def retrieve_resource(
 
 
 def rebuild_local_indexes(root: str | Path) -> list[Path]:
-    """Rebuild mutable HTML navigation indexes from immutable receipt records."""
+    """Rebuild mutable HTML site/resource indexes from receipts and locator records."""
+    from .identity_store import IdentityRegistry
+
     root_path = Path(root)
-    groups: dict[str, list[ReceiptRecord]] = {}
+    registry = IdentityRegistry(root_path)
+    receipts_by_resource: dict[str, list[ReceiptRecord]] = {}
     sites: dict[str, dict[str, list[ReceiptRecord]]] = {}
+
     for path in (root_path / "receipts").glob("rc-*.html"):
         record = read_receipt(root_path, path.stem, verify_payload=True)
         resource_id = record.fields["resource-id"]
         site_id = record.fields["site-id"]
-        groups.setdefault(resource_id, []).append(record)
+        receipts_by_resource.setdefault(resource_id, []).append(record)
         sites.setdefault(site_id, {}).setdefault(resource_id, []).append(record)
 
+    locators_by_resource: dict[str, list[dict[str, str]]] = {}
+    for resource_id in registry.list_resource_ids():
+        locators = registry.list_locators(resource_id)
+        locators_by_resource[resource_id] = locators
+        for locator in locators:
+            sites.setdefault(locator["site_id"], {}).setdefault(resource_id, [])
+
     written: list[Path] = []
-    for resource_id, records in groups.items():
-        records.sort(key=lambda item: item.fields["received-at"], reverse=True)
+    all_resource_ids = sorted(set(receipts_by_resource) | set(locators_by_resource))
+    for resource_id in all_resource_ids:
+        records = receipts_by_resource.get(resource_id, [])
+        records.sort(
+            key=lambda item: datetime.fromisoformat(item.fields["received-at"].replace("Z", "+00:00")).astimezone(timezone.utc),
+            reverse=True,
+        )
+        locators = locators_by_resource.get(resource_id, [])
         directory = root_path / "resources" / resource_id
         directory.mkdir(parents=True, exist_ok=True)
-        rows = []
+
+        locator_rows = []
+        for locator in locators:
+            locator_filename = Path(locator["path"]).name
+            locator_rows.append(
+                '<li><a href="../../identities/locators/' + html.escape(locator_filename) +
+                '">' + html.escape(locator["canonical_url"]) + '</a> — ' +
+                html.escape(locator["relationship"]) + ' — ' +
+                html.escape(locator["evidence"]) + '</li>'
+            )
+
+        receipt_rows = []
         for record in records:
             payload_id = record.fields["payload-id"]
             payload_state = record.states.get("payload-id", "observed")
@@ -286,19 +314,33 @@ def rebuild_local_indexes(root: str | Path) -> list[Path]:
                     '<a href="../../representations/' + html.escape(representation_id) +
                     '/record.html">Derived representation ' + html.escape(representation_id) + '</a>'
                 )
-            rows.append(
+            receipt_rows.append(
                 '<li><a href="../../receipts/' + html.escape(record.receipt_id) +
                 '.html">Receipt ' + html.escape(record.receipt_id) + '</a> '
                 + payload_link + ' ' + ' '.join(representation_links) + ' '
                 + html.escape(record.fields["received-at"]) + '</li>'
             )
+
+        display_url = (
+            records[0].fields["final-url"] if records
+            else next((item["canonical_url"] for item in locators if item["relationship"] == "canonical"),
+                      locators[0]["canonical_url"] if locators else "No locator recorded")
+        )
+        locator_section = (
+            '<h2>Known locators</h2><ol>' + "".join(locator_rows) + '</ol>'
+            if locator_rows else '<p>No locator records exist.</p>'
+        )
+        receipt_section = (
+            '<h2>Receipt history</h2><ol>' + "".join(receipt_rows) + '</ol>'
+            if receipt_rows else '<p>No response receipts have been recorded yet.</p>'
+        )
         document = (
             '<!doctype html><html lang="en"><head><meta charset="utf-8">'
             f'<title>Local resource {resource_id}</title></head><body>'
             f'<main data-record-kind="local-resource-index" data-resource-id="{resource_id}">'
             f'<h1>Local resource {resource_id}</h1>'
-            f'<p>{html.escape(records[0].fields["final-url"])}</p>'
-            '<h2>Receipt history</h2><ol>' + "".join(rows) + '</ol>'
+            f'<p>{html.escape(display_url)}</p>'
+            + locator_section + receipt_section +
             '</main></body></html>'
         )
         target = directory / "index.html"
@@ -312,13 +354,21 @@ def rebuild_local_indexes(root: str | Path) -> list[Path]:
         directory.mkdir(parents=True, exist_ok=True)
         rows = []
         for resource_id, records in sorted(resource_groups.items()):
-            latest = max(
-                records,
-                key=lambda item: datetime.fromisoformat(item.fields["received-at"].replace("Z", "+00:00")).astimezone(timezone.utc),
-            )
+            locators = [
+                item for item in locators_by_resource.get(resource_id, [])
+                if item["site_id"] == site_id
+            ]
+            if records:
+                latest = max(
+                    records,
+                    key=lambda item: datetime.fromisoformat(item.fields["received-at"].replace("Z", "+00:00")).astimezone(timezone.utc),
+                )
+                display_url = latest.fields["final-url"]
+            else:
+                display_url = locators[0]["canonical_url"] if locators else resource_id
             rows.append(
                 '<li><a href="../../resources/' + html.escape(resource_id) +
-                '/index.html">' + html.escape(latest.fields["final-url"]) +
+                '/index.html">' + html.escape(display_url) +
                 '</a> — ' + html.escape(resource_id) + '</li>'
             )
         document = (
