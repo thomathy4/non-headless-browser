@@ -69,6 +69,8 @@ internal class LocalWebStore(private val root: File) {
         detail("Final URL", receipt.finalUrl)
         detail("HTTP status", receipt.statusCode.toString())
         detail("Content type", receipt.contentType ?: "Not supplied")
+        doc.body().appendElement("h2").text("Request headers")
+        appendHeaders(doc.body(), receipt.requestHeaders)
         detail("Requested at", receipt.requestedAt)
         detail("Received at", receipt.receivedAt)
         detail("Entity byte count", receipt.byteCount.toString())
