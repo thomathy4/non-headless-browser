@@ -148,6 +148,8 @@ def write_receipt(
     prior_receipts = list(redirect_receipt_ids)
     if len(prior_receipts) != len(set(prior_receipts)) or any(not _RECEIPT_ID_RE.fullmatch(item) for item in prior_receipts):
         raise ValueError("redirect_receipt_ids must be unique valid receipt identities")
+    if len(prior_receipts) != len(redirect_values) - 1:
+        raise ValueError("one prior redirect receipt is required for each preceding redirect response")
 
     media_value = media_type or "Media type was not exposed by the capture interface."
     media_state = "observed" if media_type else "unknown"
