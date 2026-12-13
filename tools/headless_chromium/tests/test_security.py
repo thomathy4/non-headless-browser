@@ -138,7 +138,8 @@ def test_cross_origin_subresource_is_blocked_and_javascript_stays_off():
     assert result.blocked_resources
     assert any("localhost" in item["url"] for item in result.blocked_resources)
     assert "<script" not in result.static_text_html.lower()
-    assert result.complete is False
+    assert result.complete is True  # Complete for the declared main-document-only scope.
+    assert result.blocked_resources
 
 
 def test_text_only_derivative_omits_active_markup_and_hashes_are_stable():
