@@ -90,6 +90,14 @@ class LocalRetrievalTests(unittest.TestCase):
 
     def test_local_site_and_resource_indexes_are_rebuilt_as_html(self):
         self.add_receipt(b"document", "2026-12-13T10:00:00+00:00")
+        alias_url = "https://alternate.example/document"
+        alias_site_id = self.registry.site_id_for_url(alias_url)
+        self.registry.associate_locator(
+            alias_url,
+            self.resource_id,
+            relationship="alias",
+            evidence="Explicitly associated URL alias for offline navigation test.",
+        )
         written = rebuild_local_indexes(self.root)
         site_index = self.root / "sites" / self.site_id / "index.html"
         resource_index = self.root / "resources" / self.resource_id / "index.html"
@@ -99,6 +107,10 @@ class LocalRetrievalTests(unittest.TestCase):
         resource_source = resource_index.read_text(encoding="utf-8")
         self.assertIn(self.resource_id, site_source)
         self.assertIn("Receipt history", resource_source)
+        self.assertIn(alias_url, resource_source)
+        alias_site_index = self.root / "sites" / alias_site_id / "index.html"
+        self.assertTrue(alias_site_index.is_file())
+        self.assertIn(self.resource_id, alias_site_index.read_text(encoding="utf-8"))
         self.assertIn("../..", resource_source)
         self.assertNotIn("<script", site_source.lower())
         self.assertNotIn("<script", resource_source.lower())
