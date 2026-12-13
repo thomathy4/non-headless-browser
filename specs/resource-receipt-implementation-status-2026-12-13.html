@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Resource receipt implementation status — 2026-12-13</title>
+</head>
+<body>
+<main>
+<h1>Resource receipt implementation status</h1>
+<p>Recorded: 2026-12-13. This status report supplements schema version 0.2.0 without rewriting its historical specification.</p>
+<h2>Implemented and committed</h2>
+<ul>
+<li>HTML-native receipt schema v0.2.0 with exact capture-boundary semantics, identity rules, 48 KiB decoded payload chunks, zero-based indexes, Base64 encoding, and integrity requirements.</li>
+<li>Standard-library-only payload writer and reader under <code>tools/resource_store/</code>.</li>
+<li>Payload bytes are split into HTML chunk documents and an HTML manifest; reconstruction verifies chunk order, decoded lengths, total length, and SHA-256.</li>
+<li>Create-only payload identity/path handling; collisions do not overwrite earlier payloads.</li>
+<li>Conformance tests for arbitrary byte sequences, invalid UTF-8, empty and boundary payloads, multi-chunk data, altered/missing chunks, active markup rejection, and identity validation.</li>
+<li>Headless capture CLI integration: retain the Playwright response-body bytes in HTML payload chunks, reconstruct them immediately, and compare the reconstructed bytes byte-for-byte with the received buffer.</li>
+<li>Capture derivative and diagnostic output are separate HTML documents. The derivative is text-only and omits script/style/media/form content; the report is explicitly labelled diagnostic, not a canonical receipt.</li>
+</ul>
+<h2>Not yet implemented</h2>
+<ul>
+<li>Canonical receipt documents containing the full required request/response fields.</li>
+<li>Persistent site and resource identity indexes across separate capture runs.</li>
+<li>Stable local navigation indexes and explicit URL alias/history relationships.</li>
+<li>Offline retrieval interface and integration with the Android WebView application.</li>
+<li>Full dependency and network-isolation hardening for production deployment, including DNS pinning/egress controls.</li>
+</ul>
+<h2>Dependency decisions</h2>
+<ul>
+<li>Bleach was removed because upstream declared it unmaintained and archived.</li>
+<li>Beautiful Soup was removed because the prototype no longer needs a third-party HTML parser for its text-only derivative.</li>
+<li>The payload store uses only Python standard-library modules.</li>
+<li>Playwright remains isolated to the headless retrieval prototype. The page context disables page JavaScript; Playwright's Python package uses an internal Node.js driver, which is distinct from running page scripts.</li>
+<li>Direct browser and test dependencies are pinned in <code>tools/headless_chromium/requirements.txt</code>; the build-backend dependency was removed from the CI install path.</li>
+</ul>
+<h2>Architecture boundary</h2>
+<p>The headless Chromium prototype and the Android non-headless browser remain separate projects/components. The payload-store module is an independent standard-library component; it is not yet wired into the Android application.</p>
+<p>No JavaScript is included in or executed by canonical local records, payload documents, indexes, or the text-only derivative.</p>
+</main>
+</body>
+</html>
