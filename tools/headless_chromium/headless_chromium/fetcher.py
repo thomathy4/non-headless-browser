@@ -219,15 +219,15 @@ def sanitize_html(
         f"<ul>{omission_items}</ul></details>"
     )
     document = (
-        "<!doctype html><html lang=\\"en\\"><head><meta charset=\\"utf-8\\">"
-        "<meta name=\\"robots\\" content=\\"noindex,nofollow\\">"
-        f"<meta name=\\"browser:source-url\\" content=\\"{html.escape(source_url, quote=True)}\\">"
-        f"<meta name=\\"browser:raw-sha256\\" content=\\"{html.escape(raw_sha256, quote=True)}\\">"
-        f"<meta name=\\"browser:static-text-sha256\\" content=\\"{core_hash}\\">"
-        "<title>Static text representation</title></head><body>"
-        "<p><strong>Derived text-only representation.</strong> This is not the original response. "
-        "Markup, active behavior, attributes, and embedded media are omitted.</p>"
-        f"{omission_manifest}{fragment}</body></html>"
+        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+        '<meta name="robots" content="noindex,nofollow">'
+        f'<meta name="browser:source-url" content="{html.escape(source_url, quote=True)}">'
+        f'<meta name="browser:raw-sha256" content="{html.escape(raw_sha256, quote=True)}">'
+        f'<meta name="browser:static-text-sha256" content="{core_hash}">'
+        '<title>Static text representation</title></head><body>'
+        '<p><strong>Derived text-only representation.</strong> This is not the original response. '
+        'Markup, active behavior, attributes, and embedded media are omitted.</p>'
+        f'{omission_manifest}{fragment}</body></html>'
     )
     final_hash = hashlib.sha256(document.encode("utf-8")).hexdigest()
     return document, core_hash, final_hash, parser.omissions
