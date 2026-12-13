@@ -20,6 +20,7 @@ from tools.resource_store.identity_store import IdentityRegistry
 from tools.resource_store.local_retrieval import rebuild_local_indexes
 from tools.resource_store.receipt_store import read_payload, write_payload
 from tools.resource_store.receipt_writer import write_attempt, write_receipt
+from tools.resource_store.representation_store import allocate_representation_id, write_representation
 from playwright.async_api import async_playwright
 
 
@@ -547,7 +548,7 @@ def _blocked_report(attempt_reference, redirect_receipt_ids: list[str], reason: 
     )
 
 
-def _report_html(report: dict, payload_reference, receipt_reference, site_id: str, resource_id: str,
+def _report_html(report: dict, payload_reference, receipt_reference, representation_reference, site_id: str, resource_id: str,
                  redirect_receipt_ids: list[str]) -> str:
     rows = []
     values = dict(report)
@@ -558,6 +559,10 @@ def _report_html(report: dict, payload_reference, receipt_reference, site_id: st
     values["redirect_receipt_ids"] = redirect_receipt_ids
     values["local_site_index"] = f"sites/{site_id}/index.html"
     values["local_resource_index"] = f"resources/{resource_id}/index.html"
+    values["representation_id"] = representation_reference.representation_id
+    values["representation_document"] = representation_reference.document_path
+    values["representation_record"] = representation_reference.record_path
+    values["representation_sha256"] = representation_reference.document_sha256
     values["payload_id"] = payload_reference.payload_id
     values["payload_manifest"] = payload_reference.manifest_path
     values["payload_chunk_count"] = payload_reference.chunk_count
@@ -580,6 +585,7 @@ def _report_html(report: dict, payload_reference, receipt_reference, site_id: st
         f'<p><a href="receipts/{receipt_reference.receipt_id}.html">Open final response receipt</a></p>'
         f'<p><a href="sites/{site_id}/index.html">Open canonical local site</a></p>'
         f'<p><a href="resources/{resource_id}/index.html">Open local resource history</a></p>'
+        f'<p><a href="representations/{representation_reference.representation_id}/document.html">Open text-only derived representation</a></p>'
         f'<ol>{redirect_links}</ol>'
         '<dl>' + "".join(rows) + '</dl></main></body></html>'
     )
@@ -647,6 +653,7 @@ async def _main() -> None:
 
     site_id = identity_registry.site_id_for_url(result.final_url)
     resource_id = identity_registry.resource_id_for_url(result.final_url, site_id)
+    representation_id = allocate_representation_id(output)
     receipt_reference = write_receipt(
         output,
         site_id=site_id,
@@ -669,13 +676,22 @@ async def _main() -> None:
         capture_agent=result.capture_agent,
         receipt_state="complete",
         redirect_receipt_ids=redirect_receipt_ids,
+        derived_representation_ids=[representation_id],
+    )
+    representation_reference = write_representation(
+        output,
+        representation_id=representation_id,
+        source_receipt_id=receipt_reference.receipt_id,
+        source_body_sha256=result.body_sha256,
+        derived_at=datetime.now(timezone.utc).isoformat(),
+        derivation_method="python-stdlib-htmlparser-visible-text-v1",
+        representation_kind="text-only",
+        html_document=result.static_text_html,
     )
     rebuild_local_indexes(output)
-
-    (output / "static-text.html").write_text(result.static_text_html, encoding="utf-8")
     (output / "report.html").write_text(
-        _report_html(result.report(), payload_reference, receipt_reference, site_id, resource_id,
-                     redirect_receipt_ids),
+        _report_html(result.report(), payload_reference, receipt_reference, representation_reference,
+                     site_id, resource_id, redirect_receipt_ids),
         encoding="utf-8",
     )
     print(
