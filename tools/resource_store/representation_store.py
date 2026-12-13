@@ -265,6 +265,23 @@ def read_representation(root: str | Path, representation_id: str) -> Representat
         if document_parser.meta.get(name) != value:
             raise PayloadStoreError(f"Representation metadata mismatch: {name}")
 
+    root_metadata = (
+        f' data-record-kind="derived-representation" data-schema-version="{SCHEMA_VERSION}"'
+        f' data-representation-id="{representation_id}"'
+        f' data-source-receipt-id="{fields["source-receipt-id"]}"'
+    )
+    if root_metadata not in document:
+        raise PayloadStoreError("Representation root provenance attributes are missing")
+    base_document = document.replace(root_metadata, "", 1)
+    for name, value in expected_meta.items():
+        meta_tag = f'<meta name="{name}" content="{html.escape(value, quote=True)}">'
+        if meta_tag not in base_document:
+            raise PayloadStoreError(f"Representation metadata tag missing: {name}")
+        base_document = base_document.replace(meta_tag, "", 1)
+    base_digest = hashlib.sha256(base_document.encode("utf-8")).hexdigest()
+    if base_digest != fields["representation-content-sha256"]:
+        raise PayloadStoreError("Representation content digest mismatch")
+
     source_receipt = read_receipt(root, fields["source-receipt-id"], verify_payload=True)
     if source_receipt.fields["body-sha256"] != fields["source-body-sha256"]:
         raise PayloadStoreError("Representation source digest does not match receipt")
