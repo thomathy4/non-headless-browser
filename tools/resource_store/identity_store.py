@@ -216,6 +216,8 @@ class IdentityRegistry:
         canonical_url = _single(parser.fields, "canonical-url")
         if normalize_resource_url(canonical_url) != canonical_url:
             raise PayloadStoreError("Resource locator is not canonically normalized")
+        if path.name != self._locator_path(canonical_url).name:
+            raise PayloadStoreError("Resource locator is stored at the wrong canonical path")
         if expected_url is not None and canonical_url != expected_url:
             raise PayloadStoreError("Resource locator index collision or tampering")
         relationship = _single(parser.fields, "relationship")
