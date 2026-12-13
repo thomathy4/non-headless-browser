@@ -22,7 +22,7 @@ class ReceiptWriterTests(unittest.TestCase):
         self.temp.cleanup()
 
     def write_one(self, body=b"<h1>hello</h1>", **overrides):
-        payload = write_payload(self.root, body)
+        payload = write_payload(self.root / "payloads", body)
         values = {
             "site_id": self.site_id,
             "resource_id": self.resource_id,
@@ -98,7 +98,7 @@ class ReceiptWriterTests(unittest.TestCase):
             self.write_one(payload_reference=None)
 
     def test_mismatched_payload_reference_is_rejected(self):
-        payload = write_payload(self.root, b"different")
+        payload = write_payload(self.root / "payloads", b"different")
         with self.assertRaises(PayloadStoreError):
             self.write_one(b"original", payload_reference=payload)
 
