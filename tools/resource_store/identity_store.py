@@ -316,6 +316,14 @@ class IdentityRegistry:
             return existing["locator_id"]
         return locator_id
 
+    def locator_for_url(self, url: str) -> dict[str, str]:
+        """Resolve the immutable locator association record for an observed URL."""
+        canonical_url = normalize_resource_url(url)
+        path = self._locator_path(canonical_url)
+        if not path.exists():
+            raise FileNotFoundError(f"No local locator association exists for {canonical_url}")
+        return self._read_locator(path, canonical_url)
+
     def resource_id_for_url(self, url: str, site_id: str | None = None) -> str:
         """Resolve a URL locator, allocating a new logical identity if it is unknown."""
         canonical_url = normalize_resource_url(url)
