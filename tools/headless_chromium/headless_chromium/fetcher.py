@@ -11,7 +11,9 @@ import socket
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import urljoin, urlsplit, urlunsplit
+from urllib.parse import urljoin, urlsplit
+
+from tools.resource_store.receipt_store import write_payload
 
 from html.parser import HTMLParser
 from playwright.async_api import async_playwright
@@ -41,11 +43,15 @@ class FetchResult:
     rendered_title: str
     raw_html: str
     sanitized_html: str
+    raw_body: bytes
 
     def report(self) -> dict:
         result = asdict(self)
+        result["raw_body_byte_length"] = len(self.raw_body)
+        result["body_capture_boundary"] = "playwright-response-body"
         result.pop("raw_html")
         result.pop("sanitized_html")
+        result.pop("raw_body")
         return result
 
 
@@ -399,9 +405,32 @@ async def fetch_static(
                 rendered_title=await page.title(),
                 raw_html=raw_html,
                 sanitized_html=sanitized,
+                raw_body=body,
             )
         finally:
             await browser.close()
+
+
+def _report_html(report: dict, payload_reference) -> str:
+    rows = []
+    values = dict(report)
+    values["payload_id"] = payload_reference.payload_id
+    values["payload_manifest"] = payload_reference.manifest_path
+    values["payload_chunk_count"] = payload_reference.chunk_count
+    values["payload_sha256"] = payload_reference.sha256
+    for key, value in sorted(values.items()):
+        rows.append(
+            "<dt>" + html.escape(str(key)) + "</dt><dd><pre>"
+            + html.escape(str(value)) + "</pre></dd>"
+        )
+    return (
+        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+        '<title>Capture diagnostic report</title></head><body>'
+        '<main><h1>Capture diagnostic report</h1>'
+        '<p>This is a diagnostic HTML report, not the canonical receipt record.</p>'
+        '<p>The exact response-body bytes are stored separately in Base64 HTML payload chunks.</p>'
+        '<dl>' + "".join(rows) + '</dl></main></body></html>'
+    )
 
 
 async def _main() -> None:
@@ -412,12 +441,20 @@ async def _main() -> None:
     result = await fetch_static(args.url)
     output = Path(args.out)
     output.mkdir(parents=True, exist_ok=True)
-    (output / "raw.html").write_text(result.raw_html, encoding="utf-8")
-    (output / "sanitized.html").write_text(result.sanitized_html, encoding="utf-8")
-    (output / "report.json").write_text(
-        json.dumps(result.report(), indent=2, sort_keys=True) + "\n", encoding="utf-8"
+
+    payload_reference = write_payload(output / "payloads", result.raw_body)
+    (output / "static-text.html").write_text(result.sanitized_html, encoding="utf-8")
+    (output / "report.html").write_text(
+        _report_html(result.report(), payload_reference),
+        encoding="utf-8",
     )
-    print(json.dumps(result.report(), indent=2, sort_keys=True))
+    print(
+        "Capture complete: "
+        f"status={result.status}; "
+        f"body_bytes={len(result.raw_body)}; "
+        f"sha256={result.raw_sha256}; "
+        f"payload_id={payload_reference.payload_id}"
+    )
 
 
 if __name__ == "__main__":
