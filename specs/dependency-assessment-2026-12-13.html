@@ -52,7 +52,7 @@
 <li>Playwright's header-array API preserves repeated entries where the browser network stack exposes them, but the network stack may combine fields. Header fidelity must be reported honestly.</li>
 <li>Page JavaScript remains disabled in the headless context. The static derivative omits script/style/form/media content and emits text only. The exact response-body buffer is retained separately as Base64 in HTML chunk documents; it is not decoded and rewritten as the original.</li>
 <li>The Playwright/Chromium component remains an experimental retrieval harness. DNS validation-to-connection races still require network-layer egress restrictions and DNS pinning before production use.</li>
-<li>The dependency pins cover the direct dependencies. The exact resolved transitive package versions and Chromium browser build must be recorded from the successful CI run before declaring the complete toolchain fully locked.</li>
+<li>The Python requirements file now pins the direct packages and the resolved transitive packages observed in CI: Playwright 1.66.0, pytest 9.2.0, greenlet 3.5.6, iniconfig 2.3.1, packaging 26.4, pluggy 1.7.0, and Pygments 2.21.0. The Playwright-managed Chromium build is tied to the Playwright version and installed by the matching CLI. CI actions are pinned by full commit SHA: checkout v7.0.1, setup-python v7.1.0, and upload-artifact v6.0.0. These actions run on Node.js 24; they are workflow infrastructure, not browser-page code.</li>
 </ul>
 
 <h2>Source references</h2>
