@@ -5,6 +5,8 @@ on:
     branches: [ work/headless-chromium-validation ]
     paths:
       - "tools/headless_chromium/**"
+      - "tools/resource_store/**"
+      - "specs/**"
       - "skills/headless-chromium-browser/**"
       - ".github/workflows/headless-chromium-validation.yml"
   workflow_dispatch:
@@ -33,6 +35,8 @@ jobs:
       - name: Run unit, security, and live retrieval tests
         working-directory: tools/headless_chromium
         run: python -m pytest -q
+      - name: Run HTML payload-store conformance tests
+        run: python -m unittest discover -s tools/resource_store/tests -t . -v
       - name: Capture example.com evidence
         working-directory: tools/headless_chromium
         run: python -m headless_chromium.fetcher https://example.com/ --out artifacts/example-com
