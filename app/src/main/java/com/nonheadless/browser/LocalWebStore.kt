@@ -11,6 +11,7 @@ import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.time.Instant
 import java.util.UUID
+import java.util.Base64
 
 /**
  * HTML-native persistence for the browser's own local web.
@@ -27,6 +28,74 @@ internal class LocalWebStore(private val root: File) {
         val file: File,
         val sha256: String
     )
+
+    data class SavedReceipt(val siteId: String, val receiptId: String, val file: File, val sha256: String)
+
+    /**
+     * Stores the original HTTP entity bytes inside an HTML receipt document.
+     * The body is base64-encoded so it can be reconstructed byte-for-byte; it is
+     * not parsed, normalized, or overwritten by derived HTML representations.
+     */
+    @Synchronized
+    fun saveOriginalReceipt(receipt: OriginalResponseReceipt): SavedReceipt {
+        val source = normalizeHttpUrl(receipt.requestUrl)
+        val host = URI(source).host.lowercase()
+        val sitesDir = File(root, "sites").apply { mkdirs() }
+        val siteDir = findSite(sitesDir, host)
+            ?: File(sitesDir, "site-${UUID.randomUUID()}").apply { mkdirs() }
+        val siteIndex = File(siteDir, "index.html")
+        val siteId = readMeta(siteIndex, "local-site-id") ?: UUID.randomUUID().toString()
+        val receiptsDir = File(siteDir, "receipts").apply { mkdirs() }
+        val receiptFile = File(receiptsDir, "${receipt.receiptId}.html")
+        check(!receiptFile.exists()) { "Original receipts are immutable and cannot be replaced" }
+
+        val doc = htmlDocument("Original resource receipt — ${receipt.receiptId}")
+        putMeta(doc, "local-record-kind", "original-http-resource-receipt")
+        putMeta(doc, "local-site-id", siteId)
+        putMeta(doc, "local-receipt-id", receipt.receiptId)
+        putMeta(doc, "local-request-url", receipt.requestUrl)
+        putMeta(doc, "local-final-url", receipt.finalUrl)
+        putMeta(doc, "local-response-sha256", receipt.sha256)
+        putMeta(doc, "local-response-byte-count", receipt.byteCount.toString())
+        doc.body().appendElement("h1").text("Original resource receipt")
+        val details = doc.body().appendElement("dl")
+        fun detail(label: String, value: String) {
+            details.appendElement("dt").text(label)
+            details.appendElement("dd").text(value)
+        }
+        detail("Receipt ID", receipt.receiptId)
+        detail("Request method", receipt.requestMethod)
+        detail("Request URL", receipt.requestUrl)
+        detail("Final URL", receipt.finalUrl)
+        detail("HTTP status", receipt.statusCode.toString())
+        detail("Content type", receipt.contentType ?: "Not supplied")
+        detail("Requested at", receipt.requestedAt)
+        detail("Received at", receipt.receivedAt)
+        detail("Entity byte count", receipt.byteCount.toString())
+        detail("SHA-256", receipt.sha256)
+
+        doc.body().appendElement("h2").text("Redirect history")
+        val redirects = doc.body().appendElement("ol").attr("id", "redirect-history")
+        receipt.redirects.forEach { hop ->
+            val item = redirects.appendElement("li")
+            item.appendElement("p").text("${hop.statusCode}: ${hop.fromUrl} → ${hop.toUrl}")
+            item.appendElement("p").text("Received: ${hop.receivedAt}")
+            appendHeaders(item, hop.responseHeaders)
+        }
+        doc.body().appendElement("h2").text("Final response headers")
+        appendHeaders(doc.body(), receipt.responseHeaders)
+        doc.body().appendElement("h2").text("Original response entity bytes")
+        doc.body().appendElement("pre")
+            .attr("id", "original-response-body")
+            .attr("data-encoding", "base64")
+            .text(Base64.getEncoder().encodeToString(receipt.responseBytes))
+
+        atomicWrite(receiptFile, doc.outerHtml())
+        writeReceiptIndex(File(receiptsDir, "index.html"), receiptsDir)
+        writeSiteIndex(siteIndex, host, siteId, File(siteDir, "documents"))
+        writeRootIndex(sitesDir)
+        return SavedReceipt(siteId, receipt.receiptId, receiptFile, receipt.sha256)
+    }
 
     @Synchronized
     fun saveRenderedSnapshot(sourceUrl: String, renderedHtml: String): SavedRepresentation {
@@ -142,7 +211,38 @@ internal class LocalWebStore(private val root: File) {
                 .attr("href", "documents/${dir.name}/index.html").text(title)
             list.appendElement("p").text(source)
         }
+        val receiptsIndex = File(file.parentFile, "receipts/index.html")
+        if (receiptsIndex.isFile) {
+            doc.body().appendElement("h2").text("Original resource receipts")
+            doc.body().appendElement("p").appendElement("a")
+                .attr("href", "receipts/index.html").text("Browse original resource receipts")
+        }
         atomicWrite(file, doc.outerHtml())
+    }
+
+    private fun writeReceiptIndex(file: File, receiptsDir: File) {
+        val doc = htmlDocument("Original resource receipts")
+        doc.body().appendElement("nav").appendElement("a")
+            .attr("href", "../index.html").text("Domain home")
+        doc.body().appendElement("h1").text("Original resource receipts")
+        val list = doc.body().appendElement("ol")
+        receiptsDir.listFiles()?.filter { it.isFile && it.extension == "html" && it.name != "index.html" }
+            ?.sortedBy { it.name }?.forEach { receipt ->
+                val receiptDoc = Jsoup.parse(receipt, "UTF-8")
+                val title = receiptDoc.title().ifBlank { receipt.nameWithoutExtension }
+                list.appendElement("li").appendElement("a")
+                    .attr("href", receipt.name).text(title)
+            }
+        atomicWrite(file, doc.outerHtml())
+    }
+
+    private fun appendHeaders(parent: org.jsoup.nodes.Element, headers: Map<String, List<String>>) {
+        val list = parent.appendElement("ul").attr("class", "http-headers")
+        headers.toSortedMap(String.CASE_INSENSITIVE_ORDER).forEach { (name, values) ->
+            values.forEach { value ->
+                list.appendElement("li").text("$name: $value")
+            }
+        }
     }
 
     private fun writeDocumentIndex(file: File, source: String, documentId: String, currentRevision: String, revisionsDir: File) {
