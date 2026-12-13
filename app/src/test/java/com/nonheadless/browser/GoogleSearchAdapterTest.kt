@@ -4,7 +4,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.net.URI
 
 class GoogleSearchAdapterTest {
     private val adapter = GoogleSearchAdapter()
@@ -56,7 +55,8 @@ class GoogleSearchAdapterTest {
         )
         val parsed = org.jsoup.Jsoup.parse(output)
         assertTrue(parsed.text().contains("<cats>"))
-        assertTrue(parsed.text().contains("<img src=x onerror=alert(1)>"))
+        assertEquals("<img src=x onerror=alert(1)>", parsed.selectFirst("a")?.text())
+        assertTrue(parsed.select("img").isEmpty())
         assertTrue(parsed.text().contains("receipt-123"))
         assertTrue(parsed.select("script").isEmpty())
         assertTrue(parsed.select("[onerror], [onclick], [onload]").isEmpty())
