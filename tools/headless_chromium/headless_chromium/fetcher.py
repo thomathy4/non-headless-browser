@@ -17,6 +17,7 @@ from urllib.parse import urljoin, urlsplit
 from html.parser import HTMLParser
 
 from tools.resource_store.identity_store import IdentityRegistry
+from tools.resource_store.local_retrieval import rebuild_local_indexes
 from tools.resource_store.receipt_store import read_payload, write_payload
 from tools.resource_store.receipt_writer import write_attempt, write_receipt
 from playwright.async_api import async_playwright
@@ -555,6 +556,8 @@ def _report_html(report: dict, payload_reference, receipt_reference, site_id: st
     values["receipt_id"] = receipt_reference.receipt_id
     values["receipt_path"] = receipt_reference.path
     values["redirect_receipt_ids"] = redirect_receipt_ids
+    values["local_site_index"] = f"sites/{site_id}/index.html"
+    values["local_resource_index"] = f"resources/{resource_id}/index.html"
     values["payload_id"] = payload_reference.payload_id
     values["payload_manifest"] = payload_reference.manifest_path
     values["payload_chunk_count"] = payload_reference.chunk_count
@@ -575,6 +578,8 @@ def _report_html(report: dict, payload_reference, receipt_reference, site_id: st
         '<p>This is a diagnostic HTML report. The canonical request/response facts are in the linked receipts.</p>'
         '<p>The exact response-body bytes are stored separately in Base64 HTML payload chunks.</p>'
         f'<p><a href="receipts/{receipt_reference.receipt_id}.html">Open final response receipt</a></p>'
+        f'<p><a href="sites/{site_id}/index.html">Open canonical local site</a></p>'
+        f'<p><a href="resources/{resource_id}/index.html">Open local resource history</a></p>'
         f'<ol>{redirect_links}</ol>'
         '<dl>' + "".join(rows) + '</dl></main></body></html>'
     )
@@ -612,6 +617,7 @@ async def _main() -> None:
             _blocked_report(attempt_reference, redirect_receipt_ids, str(exc)),
             encoding="utf-8",
         )
+        rebuild_local_indexes(output)
         print(f"Navigation blocked; attempt_id={attempt_reference.attempt_id}")
         raise SystemExit(2)
     except Exception as exc:
@@ -664,6 +670,7 @@ async def _main() -> None:
         receipt_state="complete",
         redirect_receipt_ids=redirect_receipt_ids,
     )
+    rebuild_local_indexes(output)
 
     (output / "static-text.html").write_text(result.static_text_html, encoding="utf-8")
     (output / "report.html").write_text(
