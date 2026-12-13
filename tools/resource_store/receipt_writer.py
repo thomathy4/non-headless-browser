@@ -5,6 +5,7 @@ import hashlib
 import html
 import re
 import secrets
+from datetime import datetime
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Mapping
@@ -13,10 +14,9 @@ from .receipt_store import PayloadReference, PayloadStoreError, SCHEMA_VERSION
 
 
 _RECEIPT_ID_RE = re.compile(r"^rc-[0-9a-f]{32}$")
-_SENSITIVE_HEADERS = {
-    "authorization", "proxy-authorization", "cookie", "set-cookie",
-    "x-api-key", "api-key", "x-auth-token",
-}
+_SITE_ID_RE = re.compile(r"^s-[0-9a-f]{32}$")
+_RESOURCE_ID_RE = re.compile(r"^r-[0-9a-f]{32}$")
+_SENSITIVE_HEADER_MARKERS = ("authorization", "cookie", "api-key", "token", "secret", "password")
 
 
 @dataclass(frozen=True)
@@ -55,7 +55,7 @@ def _headers_list(name: str, headers: Iterable[Mapping[str, str]] | None) -> str
         value = str(header.get("value", ""))
         if not header_name:
             raise PayloadStoreError(f"Header entry in {name} has no name")
-        if header_name.lower() in _SENSITIVE_HEADERS:
+        if any(marker in header_name.lower() for marker in _SENSITIVE_HEADER_MARKERS):
             entries.append(
                 f'<li data-state="redacted" data-header-name="{html.escape(header_name, quote=True)}">'
                 "[redacted]</li>"
@@ -97,6 +97,18 @@ def write_receipt(
     """Write one append-only HTML receipt for one response actually received."""
     if not isinstance(body, bytes):
         raise TypeError("receipt body must be bytes")
+    if not _SITE_ID_RE.fullmatch(site_id) or not _RESOURCE_ID_RE.fullmatch(resource_id):
+        raise PayloadStoreError("Invalid site or resource identity")
+    if not 100 <= int(response_status) <= 599:
+        raise ValueError("response_status must be an HTTP status code")
+    if not request_method or not requested_url or not final_url or not body_capture_boundary or not capture_scope or not capture_agent:
+        raise ValueError("required receipt facts must not be empty")
+    try:
+        parsed_received_at = datetime.fromisoformat(received_at.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError("received_at must be an ISO 8601 timestamp") from exc
+    if parsed_received_at.tzinfo is None:
+        raise ValueError("received_at must include a timezone")
     if receipt_state not in {"complete", "incomplete"}:
         raise ValueError("receipt_state must be complete or incomplete")
     if receipt_state == "incomplete" and not incomplete_reason:
@@ -118,8 +130,10 @@ def write_receipt(
         if receipt_state == "complete":
             raise ValueError("A complete receipt requires a retained payload")
 
+    receipt_dir = Path(root) / "receipts"
+    receipt_dir.mkdir(parents=True, exist_ok=True)
     if receipt_id is None:
-        receipt_id = _allocate_receipt_id()
+        receipt_id = _allocate_receipt_id(path.stem for path in receipt_dir.glob("rc-*.html"))
     if not _RECEIPT_ID_RE.fullmatch(receipt_id):
         raise PayloadStoreError("Invalid receipt identity")
 
@@ -169,8 +183,6 @@ def write_receipt(
         + '</article></body></html>'
     )
 
-    receipt_dir = Path(root) / "receipts"
-    receipt_dir.mkdir(parents=True, exist_ok=True)
     path = receipt_dir / f"{receipt_id}.html"
     try:
         with path.open("x", encoding="utf-8", newline="\n") as stream:
