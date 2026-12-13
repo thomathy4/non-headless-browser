@@ -16,11 +16,11 @@ def test_example_com_static_retrieval_and_provenance():
     assert result.final_url.startswith("https://example.com")
     assert result.mode == "static_only"
     assert result.javascript_enabled is False
-    assert result.raw_sha256 and len(result.raw_sha256) == 64
-    assert result.sanitized_core_sha256 and len(result.sanitized_core_sha256) == 64
-    assert result.sanitized_html_sha256 and len(result.sanitized_html_sha256) == 64
-    assert "Example Domain" in result.raw_html
-    assert "Example Domain" in result.sanitized_html
-    assert "<script" not in result.sanitized_html.lower()
-    assert "<pre>" in result.sanitized_html
+    assert result.body_sha256 and len(result.body_sha256) == 64
+    assert result.static_text_fragment_sha256 and len(result.static_text_fragment_sha256) == 64
+    assert result.static_text_document_sha256 and len(result.static_text_document_sha256) == 64
+    assert "Example Domain" in result.decoded_source_html
+    assert "Example Domain" in result.static_text_html
+    assert "<script" not in result.static_text_html.lower()
+    assert "<pre>" in result.static_text_html
     assert result.complete is True
