@@ -90,6 +90,7 @@ class RetrievedResource:
     receipt_id: str
     site_id: str
     resource_id: str
+    locator_id: str
     requested_url: str
     response_request_url: str
     received_at: str
@@ -251,6 +252,7 @@ def retrieve_resource(
         receipt_id=record.receipt_id,
         site_id=record.fields["site-id"],
         resource_id=resource_id,
+        locator_id=record.fields["locator-id"],
         requested_url=record.fields["requested-url"],
         response_request_url=record.fields["response-request-url"],
         received_at=record.fields["received-at"],
