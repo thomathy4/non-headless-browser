@@ -42,6 +42,42 @@ jobs:
       - name: Capture example.com evidence
         working-directory: tools/headless_chromium
         run: python -m headless_chromium.fetcher https://example.com/ --out artifacts/example-com
+      - name: Verify capture contains only inert HTML documents
+        working-directory: tools/headless_chromium
+        run: |
+          python - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+
+          root = Path("artifacts/example-com")
+          files = [path for path in root.rglob("*") if path.is_file()]
+          assert files, "capture output is empty"
+          assert all(path.suffix.lower() == ".html" for path in files), "non-HTML output found"
+          assert (root / "static-text.html").is_file()
+          assert (root / "report.html").is_file()
+          assert any(path.name == "manifest.html" for path in files)
+          assert any(path.parent.name == "chunks" for path in files)
+
+          class Guard(HTMLParser):
+              def __init__(self):
+                  super().__init__(convert_charrefs=True)
+                  self.active = []
+
+              def handle_starttag(self, tag, attrs):
+                  if tag.lower() in {"script", "iframe", "object", "embed"}:
+                      self.active.append(tag.lower())
+                  for name, _ in attrs:
+                      if name.lower().startswith("on"):
+                          self.active.append(name.lower())
+
+          for path in files:
+              guard = Guard()
+              guard.feed(path.read_text(encoding="utf-8"))
+              guard.close()
+              assert not guard.active, f"active markup in {path}: {guard.active}"
+
+          print(f"Verified {len(files)} HTML-only, inert capture documents.")
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: headless-chromium-example-com-evidence
