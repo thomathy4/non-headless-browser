@@ -62,6 +62,7 @@
 <tr><th scope="row">final-url</th><td>Exactly one</td><td>URL associated with this individual response. It equals response-request-url; a later redirect or final navigation response receives a separate receipt.</td></tr>
 <tr><th scope="row">redirect-chain</th><td>One ordered list</td><td>Initial requested URL followed by each redirect destination up to and including response-request-url. A non-redirected request has one entry.</td></tr>
 <tr><th scope="row">redirect-receipt-ids</th><td>Optional ordered list</td><td>Receipt identities of preceding redirect responses in this same navigation, in order. The final response receipt links the preceding redirect receipts.</td></tr>
+<tr><th scope="row">derived-representation-ids</th><td>Optional ordered list</td><td>Stable identities of immutable derived representations whose source is this receipt. Each identity resolves to a separate HTML document and HTML representation record.</td></tr>
 <tr><th scope="row">request-method</th><td>Exactly one</td><td>Method actually used.</td></tr>
 <tr><th scope="row">request-headers</th><td>One ordered list or explicit unknown</td><td>Header name/value observations exposed by the receiving interface. Sensitive values may be redacted, but redaction must be explicit.</td></tr>
 <tr><th scope="row">received-at</th><td>Exactly one</td><td>UTC timestamp observed after the body-read operation completed, ISO 8601 with Z offset.</td></tr>
@@ -121,7 +122,8 @@ indexes/identity-index.html</code></pre>
 
 <section id="representations">
 <h2>7. Snapshots and derived representations</h2>
-<p>A rendered snapshot or derivative is a separate HTML record with its own representation identity, creation time, media type, byte length, and digest. It links to one or more source receipt identities and records the transformation name, implementation version, and known parameters.</p>
+<p>A rendered snapshot or derivative is a separate HTML representation document with its own random representation identity. Its sibling <code>record.html</code> is an immutable HTML representation record containing the source receipt ID, source-body digest, representation kind, derivation method/version, derived-at timestamp, representation document byte length, and independent document SHA-256. The receipt lists its representation IDs in <code>derived-representation-ids</code>.</p>
+<p>The current local layout is <code>representations/{representation-id}/document.html</code> and <code>representations/{representation-id}/record.html</code>. The representation document is safe text-only HTML; it does not replace or modify the received payload.</p>
 <ul>
 <li><strong>Received payload:</strong> exact bytes exposed at the stated capture boundary.</li>
 <li><strong>Receipt:</strong> observed request/response facts and payload reference.</li>
