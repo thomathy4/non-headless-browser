@@ -1,42 +1,267 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Layout for MainActivity v2 — written by Muse on 2026-11-17, swapped in
+  the same evening at Thomas's instruction. The v1 layout is archived at
+  archive/activity_main-v1.xml; nothing was deleted.
+
+  View IDs are taken exactly from what v2's code calls findViewById on.
+  Switch defaults are Thomas's decisions, 2026-11-17:
+    - switchDesktopUa: CHECKED (desktop user-agent on by default)
+    - switchJs: UNCHECKED (JavaScript off by default — HTML-first)
+    - switchDomainLock: CHECKED (domain lock on by default)
+  The code reads switchJs.isChecked in configureWebView() during onCreate,
+  so these layout defaults decide the first load.
+  Labels are literal text here; extract to strings.xml on swap if wanted.
+-->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:gravity="center_vertical" android:orientation="horizontal" android:padding="6dp">
-        <Button android:id="@+id/btnBack" style="?android:attr/buttonBarButtonStyle"
-            android:layout_width="44dp" android:layout_height="44dp" android:minWidth="0dp" android:text="←" />
-        <Button android:id="@+id/btnForward" style="?android:attr/buttonBarButtonStyle"
-            android:layout_width="44dp" android:layout_height="44dp" android:minWidth="0dp" android:text="→" />
-        <EditText android:id="@+id/etUrl" android:layout_width="0dp" android:layout_height="wrap_content"
-            android:layout_marginHorizontal="4dp" android:layout_weight="1" android:hint="Enter URL or 127.0.0.1:8000"
-            android:imeOptions="actionGo" android:inputType="textUri" android:maxLines="1"
-            android:singleLine="true" android:textSize="14sp" />
-        <Button android:id="@+id/btnGo" android:layout_width="wrap_content"
-            android:layout_height="44dp" android:minWidth="56dp" android:text="Go" />
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="#F5F7FA">
+
+    <!-- Top address bar -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:padding="10dp"
+        android:background="#FFFFFF">
+
+        <EditText
+            android:id="@+id/etUrl"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:hint="Enter https:// URL…"
+            android:inputType="textUri"
+            android:imeOptions="actionGo"
+            android:singleLine="true"
+            android:text="https://example.com"
+            android:textSize="14sp"
+            android:paddingHorizontal="10dp"
+            android:background="@android:drawable/edit_text" />
+
+        <Button
+            android:id="@+id/btnGo"
+            android:layout_width="wrap_content"
+            android:layout_height="44dp"
+            android:layout_marginStart="6dp"
+            android:text="Load" />
     </LinearLayout>
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:gravity="center_vertical" android:orientation="horizontal" android:paddingHorizontal="10dp">
+
+    <!-- Navigation + capture -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:paddingHorizontal="10dp"
+        android:paddingBottom="4dp"
+        android:background="#FFFFFF">
+
+        <Button
+            android:id="@+id/btnBack"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:text="Back" />
+
+        <Button
+            android:id="@+id/btnForward"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:layout_marginStart="6dp"
+            android:text="Forward" />
+
+        <Button
+            android:id="@+id/btnHtmlFirst"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1.5"
+            android:layout_marginStart="6dp"
+            android:text="HTML First" />
+
+        <Button
+            android:id="@+id/btnCapture"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1.5"
+            android:layout_marginStart="6dp"
+            android:text="Capture HTML" />
+    </LinearLayout>
+
+    <!-- Switches: desktop UA on, JS off, domain lock on (Thomas, 2026-11-17) -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="10dp"
+        android:paddingBottom="6dp"
+        android:background="#FFFFFF">
+
         <com.google.android.material.switchmaterial.SwitchMaterial
-            android:id="@+id/switchDomainLock" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:checked="true" android:text="Domain Lock" android:textSize="13sp" />
-        <View android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
-        <Button android:id="@+id/btnLocalWeb" style="?attr/materialButtonOutlinedStyle"
-            android:layout_width="wrap_content" android:layout_height="38dp"
-            android:layout_marginStart="4dp" android:text="Local Web" android:textSize="12sp" />
-    </LinearLayout>
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:gravity="center_vertical" android:orientation="horizontal" android:paddingHorizontal="10dp"
-        android:paddingBottom="4dp">
+            android:id="@+id/switchDomainLock"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:checked="true"
+            android:text="Domain lock"
+            android:textSize="13sp" />
+
         <com.google.android.material.switchmaterial.SwitchMaterial
-            android:id="@+id/switchDesktopUa" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:checked="false" android:text="Desktop UA" android:textSize="13sp" />
-        <View android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
+            android:id="@+id/switchDesktopUa"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:checked="true"
+            android:text="Desktop user-agent"
+            android:textSize="13sp" />
+
+        <com.google.android.material.switchmaterial.SwitchMaterial
+            android:id="@+id/switchXFeedCapture"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:checked="false"
+            android:text="X.com — automatically download videos while scrolling"
+            android:textSize="13sp" />
+
+        <com.google.android.material.switchmaterial.SwitchMaterial
+            android:id="@+id/switchDetectVideos"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:checked="false"
+            android:text="Detect videos (any site) — queue only, no auto-download"
+            android:textSize="13sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnChooseFolder"
+                android:layout_width="0dp"
+                android:layout_height="36dp"
+                android:layout_weight="1"
+                android:text="Choose storage" />
+
+            <Button
+                android:id="@+id/btnDownloadHistory"
+                android:layout_width="0dp"
+                android:layout_height="36dp"
+                android:layout_weight="1"
+                android:layout_marginStart="4dp"
+                android:text="History" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnShowQueue"
+                android:layout_width="0dp"
+                android:layout_height="36dp"
+                android:layout_weight="1"
+                android:text="Queue (0)" />
+
+            <Button
+                android:id="@+id/btnDownloadQueue"
+                android:layout_width="0dp"
+                android:layout_height="36dp"
+                android:layout_weight="1"
+                android:layout_marginStart="4dp"
+                android:text="Download queue" />
+
+            <Button
+                android:id="@+id/btnScanVideos"
+                android:layout_width="0dp"
+                android:layout_height="36dp"
+                android:layout_weight="1"
+                android:layout_marginStart="4dp"
+                android:text="Scan page" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:paddingBottom="2dp">
+
+            <Button
+                android:id="@+id/btnSaveTheVideo"
+                android:layout_width="match_parent"
+                android:layout_height="36dp"
+                android:text="Send queue → SaveTheVideo.com (MP4)" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnPauseDownloads"
+                android:layout_width="0dp"
+                android:layout_height="36dp"
+                android:layout_weight="1"
+                android:text="Pause" />
+
+            <Button
+                android:id="@+id/btnResumeDownloads"
+                android:layout_width="0dp"
+                android:layout_height="36dp"
+                android:layout_weight="1"
+                android:layout_marginStart="4dp"
+                android:text="Resume" />
+
+            <Button
+                android:id="@+id/btnRetryDownloads"
+                android:layout_width="0dp"
+                android:layout_height="36dp"
+                android:layout_weight="1"
+                android:layout_marginStart="4dp"
+                android:text="Retry failed" />
+        </LinearLayout>
+
+        <com.google.android.material.switchmaterial.SwitchMaterial
+            android:id="@+id/switchJs"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:checked="false"
+            android:text="JavaScript (general sites)"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/tvStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Ready — Visible Chromium window active (headless = false)"
+            android:textSize="11sp"
+            android:textColor="#0D47A1"
+            android:paddingTop="2dp" />
     </LinearLayout>
-    <TextView android:id="@+id/tvStatus" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:ellipsize="end" android:maxLines="2" android:paddingHorizontal="10dp"
-        android:paddingBottom="4dp" android:text="Ready" android:textSize="11sp" />
-    <ProgressBar android:id="@+id/progressBar" style="@android:style/Widget.ProgressBar.Horizontal"
-        android:layout_width="match_parent" android:layout_height="3dp" android:max="100" android:visibility="gone" />
-    <WebView android:id="@+id/webView" android:layout_width="match_parent"
-        android:layout_height="0dp" android:layout_weight="1" />
+
+    <!-- Visible non-headless Chromium viewport -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:background="#E0E0E0">
+
+        <WebView
+            android:id="@+id/webView"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <ProgressBar
+            android:id="@+id/progressBar"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="4dp"
+            android:indeterminate="true"
+            android:visibility="gone" />
+    </FrameLayout>
+
 </LinearLayout>
