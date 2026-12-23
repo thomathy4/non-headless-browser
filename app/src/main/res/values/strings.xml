@@ -1,1 +1,14 @@
-<resources><string name="app_name">Non-Headless Browser</string></resources>
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Domain-Locked Browser</string>
+    <string name="url_hint">Enter https:// URL…</string>
+    <string name="btn_go">Load</string>
+    <string name="mode_static">Static Only (JS Off)</string>
+    <string name="mode_rendered">Rendered Snapshot (Bounded JS)</string>
+    <string name="opt_subdomains">Allow Subdomains</string>
+    <string name="opt_css">Keep Same-Origin CSS</string>
+    <string name="tab_html">Sanitized HTML</string>
+    <string name="tab_provenance">Provenance &amp; Hashes</string>
+    <string name="tab_omissions">Blocked &amp; Omissions</string>
+    <string name="btn_share">Share / Export JSON Report</string>
+</resources>

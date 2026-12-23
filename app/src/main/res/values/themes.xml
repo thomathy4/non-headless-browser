@@ -1,3 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Written by Muse on 2026-11-17 — this file was NOT part of the original
+  upload. It supplies only the Theme.NonHeadlessBrowser style the
+  AndroidManifest references, using the app's blue (#1565C0) already used
+  in the layout and the mobile web app. Parent is the Material 3 day/night
+  theme with no action bar, matching the material dependency already
+  declared in the app build file.
+-->
 <resources>
-    <style name="Theme.NonHeadlessBrowser" parent="Theme.MaterialComponents.DayNight.NoActionBar" />
+    <style name="Theme.NonHeadlessBrowser" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">#1565C0</item>
+        <item name="colorPrimaryVariant">#0D47A1</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorSecondary">#1565C0</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
 </resources>
