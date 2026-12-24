@@ -21,6 +21,8 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
+import java.io.File
+import java.util.concurrent.Executors
 import com.google.android.material.switchmaterial.SwitchMaterial
 
 class MainActivity : AppCompatActivity() {
@@ -38,6 +40,9 @@ class MainActivity : AppCompatActivity() {
     private var lockedRootHost: String? = null
     private val localWebStore by lazy { LocalWebStore(java.io.File(filesDir, "local-web")) }
     private var lastHttpUrl = "https://example.com"
+    private val browserIo = Executors.newSingleThreadExecutor()
+    private var searchResultsActive = false
+    private var lastSearchResultCount = 0
     private var mobileUserAgent = ""
     private val desktopUserAgent =
         "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
@@ -96,6 +101,19 @@ class MainActivity : AppCompatActivity() {
                 val target = request?.url ?: return true
                 if (isLocalWebUrl(target)) return false
                 if (!request.isForMainFrame) return false
+                if (isGoogleSearchUrl(target)) {
+                    val query = target.getQueryParameter("q")
+                    if (!query.isNullOrBlank()) performGoogleSearch(query)
+                    else tvStatus.text = "Google Search URL has no query"
+                    return true
+                }
+                if (searchResultsActive) {
+                    // A deliberate result selection is the user's authorization to
+                    // leave the Google results page; lock the newly selected site.
+                    searchResultsActive = false
+                    if (switchDomainLock.isChecked) lockedRootHost = extractNormalizedHost(target)
+                    return false
+                }
                 val scheme = target.scheme?.lowercase()
                 val host = extractNormalizedHost(target)
                 if ((scheme != "http" && scheme != "https") || host == null) {
@@ -113,7 +131,7 @@ class MainActivity : AppCompatActivity() {
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 if (url != null && isLocalWebUrl(Uri.parse(url))) {
-                    tvStatus.text = "Opening Local Web..."
+                    tvStatus.text = if (searchResultsActive) "Google Search results | JavaScript not used" else "Opening Local Web..."
                     updateNavButtons()
                     return
                 }
@@ -127,7 +145,7 @@ class MainActivity : AppCompatActivity() {
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 if (url != null && isLocalWebUrl(Uri.parse(url))) {
-                    tvStatus.text = "Local Web | Browser-owned HTML records"
+                    tvStatus.text = if (searchResultsActive) "Google Search | $lastSearchResultCount results | JavaScript not used" else "Local Web | Browser-owned HTML records"
                     updateNavButtons()
                     return
                 }
@@ -216,16 +234,99 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun navigateTo(raw: String) {
-        val url = normalizeUrl(raw)
+        val input = raw.trim()
+        if (input.isEmpty()) {
+            Toast.makeText(this, "Enter a search query or HTTP(S) URL", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (isSearchQuery(input)) {
+            performGoogleSearch(input)
+            return
+        }
+        val url = normalizeUrl(input)
         if (url == null) {
             Toast.makeText(this, "Enter a valid HTTP or HTTPS URL", Toast.LENGTH_SHORT).show()
             return
         }
-        val host = extractNormalizedHost(Uri.parse(url)) ?: return
+        val parsed = Uri.parse(url)
+        if (isGoogleSearchUrl(parsed)) {
+            val query = parsed.getQueryParameter("q")
+            if (!query.isNullOrBlank()) performGoogleSearch(query)
+            else tvStatus.text = "Google Search URL has no query"
+            return
+        }
+        val host = extractNormalizedHost(parsed) ?: return
         if (switchDomainLock.isChecked) lockedRootHost = host
         lastHttpUrl = url
         etUrl.setText(url)
         webView.loadUrl(url)
+    }
+
+
+    private fun isSearchQuery(input: String): Boolean {
+        if (input.contains("://") || input.startsWith("www.", ignoreCase = true)) return false
+        if (input.any { it.isWhitespace() }) return true
+        if (input.startsWith("localhost", ignoreCase = true) || input.startsWith("[")) return false
+        if (input.matches(Regex("\\d{1,3}(\\.\\d{1,3}){3}(:\\d+)?"))) return false
+        return !input.contains('.')
+    }
+
+    private fun isGoogleSearchUrl(uri: Uri): Boolean {
+        val host = uri.host?.lowercase() ?: return false
+        return (host == "google.com" || host == "www.google.com") &&
+            uri.path.equals("/search", ignoreCase = true)
+    }
+
+    private fun performGoogleSearch(query: String) {
+        val normalized = query.trim()
+        if (normalized.isEmpty()) return
+        val searchUrl = GoogleSearchAdapter().searchUri(normalized).toASCIIString()
+        val requestUserAgent = webView.settings.userAgentString.ifBlank { mobileUserAgent }
+        lastHttpUrl = searchUrl
+        etUrl.setText(searchUrl)
+        progressBar.isIndeterminate = true
+        progressBar.visibility = View.VISIBLE
+        tvStatus.text = "Searching Google using browser-owned HTTP; JavaScript remains disabled"
+
+        browserIo.execute {
+            try {
+                val workflow = GoogleSearchWorkflow(
+                    fetch = { url -> BrowserHttpClient(userAgent = requestUserAgent).get(url) },
+                    localWebStore = localWebStore
+                )
+                val outcome = workflow.search(normalized)
+                val root = File(filesDir, "local-web").canonicalFile
+                val target = outcome.savedRepresentation.file.canonicalFile
+                require(target.path.startsWith(root.path + File.separator)) {
+                    "Generated search page is outside Local Web storage"
+                }
+                val relative = target.relativeTo(root).invariantSeparatorsPath
+                val localUrl = Uri.Builder()
+                    .scheme("https")
+                    .authority("local.browser.invalid")
+                    .encodedPath("/$relative")
+                    .build()
+                    .toString()
+
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    progressBar.isIndeterminate = false
+                    progressBar.visibility = View.GONE
+                    searchResultsActive = true
+                    lastSearchResultCount = outcome.results.size
+                    webView.loadUrl(localUrl)
+                    tvStatus.text = "Google Search | ${outcome.results.size} results | original response preserved | JavaScript not used"
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    progressBar.isIndeterminate = false
+                    progressBar.visibility = View.GONE
+                    searchResultsActive = false
+                    tvStatus.text = "Google Search failed: ${error.message ?: error.javaClass.simpleName}"
+                }
+            }
+        }
     }
 
     private fun extractNormalizedHost(uri: Uri?): String? {
@@ -265,6 +366,7 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         webView.stopLoading()
         webView.destroy()
+        browserIo.shutdownNow()
         super.onDestroy()
     }
 }
